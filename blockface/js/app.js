@@ -462,7 +462,7 @@
     return t.pieces.map((q, i) => ({ uid: -(i + 1), piece: q.piece, x: q.x + ox, y: q.y + oy, rot: q.rot, flip: !!q.flip, pass: 1, group }));
   }
   function tplFeas(t) {
-    const k = t.style + t.char;
+    const k = t.style + t.char + (t.stretched || '');
     if (!feasCache.has(k)) feasCache.set(k, BF.feasibility(tplItems(t, 0, 0, 1)));
     return feasCache.get(k);
   }
@@ -486,9 +486,14 @@
     const st = BF.STYLES.find((s) => s.id === curStyle) || BF.STYLES[0];
     $('style-tabs').innerHTML = BF.STYLES.map((s) => `<button role="tab" data-style="${s.id}" aria-selected="${s.id === st.id}">${esc(s.name)}</button>`).join('');
     $('style-note').textContent = `${st.name}: type height ${st.height ? st.height + ' mm' : '40 to 70 mm'}. Tap letters to spell a word; each one lands to the right of the last. Colours show the planned passes.` + (+$('lt-scale').value > 1 ? ` Poster size refills the letter with pieces at ${$('lt-scale').value}× (${st.height ? st.height * $('lt-scale').value + ' mm tall' : 'two or three times as tall'}), reusing pieces over several passes.` : '');
-    $('gallery').innerHTML = tplByStyle(st.id).map((t) => {
+    $('lt-tall-l').hidden = !BF.TALL_STYLES.includes(st.id);
+    if (+$('lt-tall').value && BF.TALL_STYLES.includes(st.id)) $('style-note').textContent += ` Tall letters are cut across where only upright strokes cross and lengthened with bars, after the stretched letters of Will Mower's Alpha-Set poster. Letters marked "as drawn" have no clean place to cut.`;
+    let sep = false;
+    $('gallery').innerHTML = shownTpls(st.id).map((t) => {
       const [k, label] = tagFor(t);
-      return `<button class="gl" data-char="${esc(t.char)}" aria-label="${esc(st.name)} ${esc(t.char)}">${tplSVG(t)}<span class="ch">${esc(t.char)}</span><span class="tag ${k}">${label}</span></button>`;
+      // the TypeBook's letters first, then the characters built for the app
+      const head = t.extra && !sep ? ((sep = true), '<p class="gl-sep">Punctuation and accents, built from the same pieces</p>') : '';
+      return head + `<button class="gl" data-char="${esc(t.char)}" aria-label="${esc(st.name)} ${esc(t.char)}">${tplSVG(t)}<span class="ch">${esc(t.char)}</span><span class="tag ${k}">${t.short ? 'as drawn' : label}</span></button>`;
     }).join('');
     const bad = BF.TEMPLATES.filter((t) => t.unmatched && t.unmatched.length);
     $('unmatched').innerHTML = bad.length
@@ -497,13 +502,20 @@
       : '<p>Every letter matched.</p>';
   }
   $('lt-scale').onchange = () => renderLetters();
+  $('lt-tall').value = String(store.get('bf.tall', 0));
+  $('lt-tall').onchange = () => { store.set('bf.tall', +$('lt-tall').value); renderLetters(); };
+  // the letters as the gallery shows them: stretched when a height is chosen and the style allows it
+  function shownTpls(sid) {
+    const D = +$('lt-tall').value;
+    return D && BF.TALL_STYLES.includes(sid) ? BF.tall(sid, D) : tplByStyle(sid);
+  }
   $('style-tabs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-style]'); if (!b) return;
     curStyle = b.dataset.style; store.set('bf.style', curStyle); renderLetters();
   });
   $('gallery').addEventListener('click', (e) => {
     const b = e.target.closest('[data-char]'); if (!b) return;
-    const t = tplByStyle(curStyle).find((x) => x.char === b.dataset.char);
+    const t = shownTpls(curStyle).find((x) => x.char === b.dataset.char);
     const k = +$('lt-scale').value;
     if (k > 1) return bigLetter(t, k);
     placeTemplate(t);
@@ -515,15 +527,15 @@
      then built from straight bars. Each run of cells along a stroke becomes the longest
      bars that fit (40, 30, 20 or 10 mm), upright in upright strokes, flat in flat ones. */
   function bigLetter(t, k) { closeSheets(); placeTemplate(bigTemplate(t, k)); }
-  function bigTemplate(t, k) {
+  function bigTemplate(t, k, ky = k) {
     const list = tplItems(t, 0, 0, 1);
     const b = BF.designBounds(list);
-    const C = 10, cols = Math.ceil(b.w * k / C), rows = Math.ceil(b.h * k / C);
+    const C = 10, cols = Math.ceil(b.w * k / C), rows = Math.ceil(b.h * ky / C);
     const fine = BF.solver.targetFrom(cols * C, rows * C, (ctx) => {
       ctx.fillStyle = '#000';
       for (const p of list) {
         ctx.beginPath();
-        BF.placedPoints(p).forEach(([x, y], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, (x - b.x) * k, (y - b.y) * k));
+        BF.placedPoints(p).forEach(([x, y], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, (x - b.x) * k, (y - b.y) * ky));
         ctx.closePath(); ctx.fill();
       }
     });

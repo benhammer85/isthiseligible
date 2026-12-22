@@ -161,9 +161,9 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   let total = 0;
   for (const sid of ['standard', 'grotesque', 'slab', 'curved', 'bauhaus', 'lowercase']) {
     await pg.click(`#style-tabs [data-style="${sid}"]`);
-    total += await pg.locator('#gallery .gl').count();
+    total += await pg.locator('#gallery .gl-sep ~ .gl').count() ? (await pg.locator('#gallery .gl').count()) - (await pg.locator('#gallery .gl-sep ~ .gl').count()) : await pg.locator('#gallery .gl').count();
   }
-  ok(total === 216, `gallery shows all 216 letters and numbers (${total})`);
+  ok(total === 216, `gallery shows all 216 TypeBook letters and numbers before the built characters (${total})`);
   await pg.click('#style-tabs [data-style="slab"]');
   await pg.screenshot({ path: require('path').join(require('os').tmpdir(), 'bf-gallery.png') });
   await pg.click('#gallery [data-char="H"]');
@@ -421,6 +421,44 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   await pg.click('#pb-back'); await pg.waitForTimeout(300);
   ok(await pg.evaluate(() => JSON.stringify(BF.sheet.opts)) === f0, 'pattern Back restores the sheet before');
   await pg.evaluate(() => { BF.sheet.close(); localStorage.removeItem('bf.sheet'); });
+
+  // --- punctuation and accents, built per style
+  const ex = await pg.evaluate(() => {
+    const H = (sid, ch) => { const t = BF.TEMPLATES.find((x) => x.style === sid && x.char === ch); return t ? BF.designBounds(t.pieces).h : 0; };
+    const all = BF.STYLES.every((st) => ['.', ',', '!', '?', '(', ')', '+', '♥'].every((c) => BF.TEMPLATES.some((t) => t.style === st.id && t.char === c)));
+    const acc = BF.STYLES.every((st) => [...(st.id === 'lowercase' ? 'äéñç' : 'ÄÉÑÇ')].every((c) => BF.TEMPLATES.some((t) => t.style === st.id && t.char === c)));
+    const comma = BF.TEMPLATES.find((t) => t.style === 'slab' && t.char === ',');
+    const r = BF.make.typeset('ÇA VA? CAFÉ, MAÑANA!', 'slab', 1, {});
+    const w = BF.make.typeset('(oui) ¡hola! ♥', 'lowercase', 1, {});
+    return { all, acc, gEx: H('grotesque', '!'), sEx: H('standard', '!'), hang: comma.asc < BF.designBounds(comma.pieces).h, miss: r.missing.concat(w.missing) };
+  });
+  ok(ex.all && ex.acc, 'every style has punctuation, a heart and accented letters');
+  ok(ex.gEx === 40 && ex.sEx === 80, `! is as tall as the style's letters (grotesque ${ex.gEx}, standard ${ex.sEx})`);
+  ok(ex.hang, 'the comma hangs below the line');
+  ok(ex.miss.length === 0, 'Make sets accents and punctuation with nothing missing: ' + ex.miss.join(''));
+  await pg.locator('#btn-letters').click(); await pg.locator('#lib-tabs [data-lib="letters"]').click(); await pg.locator('#style-tabs [data-style="standard"]').click();
+  ok(await pg.locator('#gallery .gl-sep').count() === 1 && await pg.locator('#gallery [data-char="É"]').count() === 1, 'letters gallery shows the built characters after the TypeBook ones');
+
+  // --- tall (stretched) letters
+  const tl = await pg.evaluate(() => {
+    const T = BF.tall('standard', 60), h0 = (c) => BF.designBounds(BF.TEMPLATES.find((t) => t.style === 'standard' && t.char === c).pieces).h;
+    const h = (c) => Math.round(BF.designBounds(T.find((t) => t.char === c).pieces).h - h0(c));
+    const r1 = BF.make.typeset('ALPHA', 'standard', 1, {}), r2 = BF.make.typeset('ALPHA', 'standard', 1, { tall: 80 });
+    const c2 = BF.make.typeset('ALPHA', 'grotesque', 1, { tall: 80 });
+    const c1 = BF.make.typeset('ALPHA', 'grotesque', 1, {});
+    return { A: h('A'), O: h('O'), short: T.filter((t) => t.short).map((t) => t.char).join(''), h1: BF.designBounds(r1.all || r1.stamps.flatMap((s) => s.pieces)).h, h2: BF.designBounds(r2.all || r2.stamps.flatMap((s) => s.pieces)).h,
+      g: BF.designBounds(c2.stamps.flatMap((s) => s.pieces)).h === BF.designBounds(c1.stamps.flatMap((s) => s.pieces)).h,
+      ok: T.filter((t) => !t.short && !t.extra).every((t) => BF.feasibility(BF.app.tplItems(t, 0, 0, 1)).kind) };
+  });
+  ok(tl.A === 60 && tl.O === 60, `tall Standard letters gain 60 mm (A ${tl.A}, O ${tl.O})`);
+  ok(tl.short === 'XZ7', 'only X, Z and 7 keep their height: ' + tl.short);
+  ok(Math.round(tl.h2 - tl.h1) === 80, `Make's Height adds 80 mm to a word (${tl.h1} to ${tl.h2})`);
+  ok(tl.g, 'Grotesque ignores the height setting');
+  await pg.selectOption('#lt-tall', '60');
+  const tsvg = await pg.locator('#gallery [data-char="A"] svg').getAttribute('viewBox');
+  ok(+tsvg.split(' ')[3] > 140, 'letters gallery shows tall letters: ' + tsvg);
+  await pg.selectOption('#lt-tall', '0');
+  await pg.keyboard.press('Escape');
 
   ok(errs.length === 0, 'no script errors: ' + errs.join(' | '));
 

@@ -13,7 +13,7 @@
   const PAPERS = [['A6', 105, 148], ['A5', 148, 210], ['A4', 210, 297], ['A3', 297, 420], ['A2', 420, 594]];
 
   const NUM = ['vermilion', 'blue', 'marigold'];
-  let st = Object.assign({ text: 'HELLO', style: 'slab', scale: 1, layout: 'lines', ink: 'vermilion', ink2: 'blue', bink: 'vermilion', lines: 'one', echo: false, waves: 0, joins: true, seed: 1, border: 0, noBorder: false }, store.get('bf.make', {}));
+  let st = Object.assign({ text: 'HELLO', style: 'slab', scale: 1, tall: 0, layout: 'lines', ink: 'vermilion', ink2: 'blue', bink: 'vermilion', lines: 'one', echo: false, waves: 0, joins: true, seed: 1, border: 0, noBorder: false }, store.get('bf.make', {}));
   for (const k of ['ink', 'ink2', 'bink']) if (typeof st[k] === 'number') st[k] = NUM[st[k] - 1] || 'vermilion';
   let word = null, borders = [], chosen = 0;
   const rand = (seed) => { let a = seed * 9301 + 49297; return () => { a = (a * 9301 + 49297) % 233280; return a / 233280; }; };
@@ -50,11 +50,19 @@
   }
 
   /* ---------- typesetting ---------- */
-  function glyphs(sid, k) {
-    const tpls = app.tplByStyle(sid);
+  // tall: millimetres added to each letter's height (the stretched, Alpha-Set look)
+  const tallOf = (sid, o) => ((o && o.tall) && BF.TALL_STYLES.includes(sid) ? o.tall : 0);
+  function glyphs(sid, k, tall = 0) {
+    const tpls = tall ? BF.tall(sid, tall) : app.tplByStyle(sid);
     const find = (ch) => tpls.find((t) => t.char === ch) || tpls.find((t) => t.char === ch.toUpperCase()) || tpls.find((t) => t.char === ch.toLowerCase());
     const punct = (ch) => { const s = (BF.SHAPES || []).find((x) => x.cat === 'punct' && x.ch === ch); return s && { style: 'shape', char: s.id, pieces: s.pieces }; };
-    const glyph = (ch, kk = k) => { const t = find(ch) || punct(ch); return t && kk > 1 && t.style !== 'shape' ? BF.bigTemplate(t, kk) : t; };
+    const glyph = (ch, kk = k) => {
+      const t = find(ch) || punct(ch);
+      if (!t || kk <= 1 || t.style === 'shape') return t;
+      const big = BF.bigTemplate(t, kk);
+      if (t.asc != null) big.asc = t.asc * kk; // keep a comma or Ç hanging below the line
+      return big;
+    };
     return { tpls, find, glyph };
   }
   // ink of each line: one ink, alternate lines, or the last line in the second ink
@@ -63,7 +71,7 @@
   }
   function typeset(text, sid, k, o) {
     o = Object.assign({ ink: 'vermilion', ink2: 'blue', lines: 'one', echo: false, waves: 0 }, typeof o === 'object' ? o : { ink: NUM[(o || 1) - 1] });
-    const { tpls, find, glyph } = glyphs(sid, k);
+    const { tpls, find, glyph } = glyphs(sid, k, tallOf(sid, o));
     const box = (t) => BF.designBounds(app.tplItems(t, 0, 0, 0));
     // metrics from the style itself
     const lower = /^[a-z]/.test(tpls[0] ? tpls[0].char : '');
@@ -71,7 +79,9 @@
     const capH = lower ? hOf('bdfhklt') : hOf('EFHILT');
     const xH = lower ? hOf('acemnorsuvwxz') : capH;
     const desc = lower ? Math.max(0, hOf('gpqy') - xH) : 0;
-    const gap = 10 * k, space = Math.max(20, Math.round((capH * 0.45) / 10) * 10), lead = capH + desc + 20 * k;
+    // accents over capitals need room above the line
+    const marks = lower ? 0 : /[ÑÕÃ]/i.test(text) ? 30 : /[ÄËÏÖÜÁÉÍÓÚÀÈÌÒÙ]/i.test(text) ? 20 : 0;
+    const gap = 10 * k, space = Math.max(20, Math.round((capH * 0.45) / 10) * 10), lead = capH + desc + (20 + marks) * k;
     const stamps = [], missing = [];
     const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l, i, a) => l || a.length === 1);
     const inks = lineInks(lines.length, o);
@@ -92,6 +102,7 @@
         else if (lower && ch === 'j') top = base + desc - b.h;
         else top = base - b.h;
         if (t.style === 'shape') top = base - b.h; // punctuation sits on the line
+        if (t.asc != null) top = base - t.asc;    // built characters know their own baseline
         const dx = x - b.x, dy = top - b.y;
         for (const p of list) { p.x = Math.round((p.x + dx) * 100) / 100; p.y = Math.round((p.y + dy) * 100) / 100; }
         const rounds = o.lines === 'two' && list.length > 1 ? inkUp2(list, inks[li], o.ink2) : inkUp(list, inks[li]);
@@ -135,7 +146,7 @@
 
   /* ---------- composition: big letters, tilted and overlapping, one small one in a second ink ---------- */
   function compose(text, sid, k, o) {
-    const { find, glyph } = glyphs(sid, k);
+    const { find, glyph } = glyphs(sid, k); // tall letters scatter into sticks: a composition keeps them as drawn
     const R = rand(o.seed || 1);
     const chars = [...text.replace(/\s+/g, '')];
     const missing = [], made = [];
@@ -207,7 +218,7 @@
     return p ? p[0] : null;
   }
   function render(rebuild) {
-    st.text = $('mk-text').value; st.style = $('mk-style').value; st.scale = +$('mk-scale').value; st.noBorder = $('mk-none').checked;
+    st.text = $('mk-text').value; st.style = $('mk-style').value; st.scale = +$('mk-scale').value; st.tall = +$('mk-tall').value; st.noBorder = $('mk-none').checked;
     st.layout = $('mk-layout').value; st.ink = $('mk-ink').value; st.ink2 = $('mk-ink2').value; st.bink = $('mk-bink').value;
     st.lines = $('mk-lines').value; st.echo = $('mk-echo').checked; st.waves = +$('mk-waves').value; st.joins = $('mk-joins').checked;
     st.edition = $('mk-edition').value;
@@ -215,6 +226,7 @@
     const comp = st.layout === 'comp';
     const poster = st.layout === 'poster';
     for (const id of ['mk-echo-l', 'mk-waves-l']) $(id).hidden = comp || poster;
+    $('mk-tall-l').hidden = comp || !BF.TALL_STYLES.includes(st.style); // Standard and Curved stretch cleanly
 
     $('mk-again').hidden = !comp;
     $('mk-ink2-l').firstChild.textContent = comp ? 'Small letter ' : 'Second ink ';
@@ -248,7 +260,7 @@
   }
   function fill() {
     inkOptions();
-    $('mk-text').value = st.text; $('mk-style').value = st.style; $('mk-scale').value = String(st.scale); $('mk-none').checked = !!st.noBorder;
+    $('mk-text').value = st.text; $('mk-style').value = st.style; $('mk-scale').value = String(st.scale); $('mk-tall').value = String(st.tall || 0); $('mk-none').checked = !!st.noBorder;
     $('mk-ink').value = st.ink; $('mk-ink2').value = st.ink2; $('mk-bink').value = st.bink; $('mk-layout').value = st.layout;
     $('mk-lines').value = st.lines; $('mk-echo').checked = !!st.echo; $('mk-waves').value = String(st.waves); $('mk-joins').checked = st.joins !== false;
     $('mk-edition').value = st.edition || '';
@@ -306,6 +318,7 @@
     Object.assign(st, {
       text, style: pk(BF.STYLES).id, layout,
       scale: 1, // the TypeBook letters print cleanest; poster sizes stay a choice
+      tall: layout !== 'comp' && R() < 0.3 ? pk([40, 60, 80]) : 0, // only Standard and Curved stretch
       ink: a, ink2: b, bink: pk([a, b, a]),
       lines: a === b ? 'one' : pk(['one', 'one', 'alt', 'last', 'two']), echo: layout === 'lines' && R() < 0.2,
       waves: layout === 'lines' && R() < 0.25 ? pk([1, 2]) : 0, noBorder: layout === 'poster' || R() < 0.4,
@@ -331,6 +344,7 @@
       () => { const [a, b] = pick(palettes()); st.ink = a; st.ink2 = b; return 'new inks'; },
       () => { st.noBorder = !st.noBorder; return st.noBorder ? 'no border' : 'a border'; },
     ];
+    if (st.layout !== 'comp' && BF.TALL_STYLES.includes(st.style)) moves.push(() => { st.tall = st.tall ? 0 : 60; return st.tall ? 'tall letters' : 'letters as drawn'; });
     if (st.layout === 'lines') moves.push(() => { st.waves = st.waves ? 0 : 1; return st.waves ? 'waves' : 'no waves'; }, () => { st.echo = !st.echo; return st.echo ? 'echo' : 'no echo'; });
     const picked = []; const pool = moves.slice();
     while (picked.length < 2 && pool.length) picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]());
@@ -379,7 +393,7 @@
 
   let typing;
   $('mk-text').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => { chosen = Math.min(chosen, 5); render(true); remember(); }, 350); });
-  for (const id of ['mk-style', 'mk-scale', 'mk-ink', 'mk-ink2', 'mk-bink', 'mk-none', 'mk-layout', 'mk-lines', 'mk-echo', 'mk-waves', 'mk-joins']) $(id).onchange = () => { render(true); remember(); };
+  for (const id of ['mk-style', 'mk-scale', 'mk-tall', 'mk-ink', 'mk-ink2', 'mk-bink', 'mk-none', 'mk-layout', 'mk-lines', 'mk-echo', 'mk-waves', 'mk-joins']) $(id).onchange = () => { render(true); remember(); };
   $('mk-again').onclick = () => { st.seed = (st.seed || 1) + 1; render(true); remember(); };
   $('mk-surprise').onclick = () => surprise();
   $('mk-today').onclick = today;
