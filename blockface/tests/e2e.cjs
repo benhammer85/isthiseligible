@@ -295,6 +295,10 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   const fillOv = await pg.evaluate(() => { const st = BF.sheet.last.stamps.filter((s) => s.kind === 'fill'); let bad = 0; for (let i = 0; i < st.length; i++) for (let j = i + 1; j < st.length; j++) { const a = BF.designBounds(st[i].pieces), b = BF.designBounds(st[j].pieces); if (Math.hypot(a.x + a.w / 2 - b.x - b.w / 2, a.y + a.h / 2 - b.y - b.h / 2) < 1) bad++; } return bad; });
   ok(fillOv === 0, 'mandala copies do not stack on each other');
   await pg.selectOption('#pb-paper', 'a4'); await pg.selectOption('#pb-orient', 'port'); await pg.selectOption('#pb-repeat', 'grid');
+  const sBefore = await pg.evaluate(() => JSON.stringify(BF.sheet.opts));
+  const shuf = [];
+  for (let i = 0; i < 5; i++) { await pg.click('#pb-shuffle'); shuf.push(await pg.evaluate(() => ({ o: BF.sheet.opts.edge + BF.sheet.opts.eturn + BF.sheet.opts.corner, e: BF.sheet.last.stamps.filter((s) => s.kind === 'edge').length }))); }
+  ok(shuf.every((x) => x.e >= 8) && new Set(shuf.map((x) => x.o)).size >= 3 && JSON.stringify(await pg.evaluate(() => BF.sheet.opts)) !== sBefore, `Shuffle border gives different borders that fit (${shuf.map((x) => x.o).join(', ')})`);
   await pg.click('#pb-guide');
   ok(/Placement guide/.test(await pg.locator('#ex-title').textContent()), 'placement guide opens as an export');
   const gsv = await pg.evaluate(() => BF.sheet.lastSVG);

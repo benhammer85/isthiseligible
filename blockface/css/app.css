@@ -234,3 +234,4 @@ h3{font-size:16px;margin:18px 0 8px}
   header h1::before{font-size:22px}
 }
 @media (max-width:600px){#pb-top h2{font-size:17px;white-space:nowrap}#pb-sum{font-size:13px}}
+#pb-shuffle{justify-self:start}

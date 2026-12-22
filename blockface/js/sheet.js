@@ -336,6 +336,31 @@
     app.toast(`Sheet placed: ${moved.length} stampings`);
   }
 
+  /* a random border: edge motif, turn, spacing, corners, rules and ink, tried until it
+     leaves a fair share of the sheet for the fill and actually fits */
+  function shuffleBorder() {
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    const vals = (id) => [...el(id).options].map((x) => x.value).filter((v) => v !== 'board' || app.design.items.length);
+    const edges = vals('edge'), corners = vals('corner').filter((v) => v !== 'board');
+    const before = JSON.stringify(o);
+    for (let tries = 0; tries < 40; tries++) {
+      if (o.around === 'off') o.around = 'paper';
+      o.edge = pick(edges); o.eturn = pick([0, 90, 180, 270]);
+      o.espace = pick([0, 0, 5, 10]);
+      o.corner = Math.random() < 0.25 ? 'same' : Math.random() < 0.15 ? 'none' : pick(corners);
+      o.mirrorMid = Math.random() < 0.5;
+      o.rules = pick(['none', 'single', 'single', 'double']);
+      o.bink = pick([1, 2, 3]);
+      const E = getMotif(o.edge, o.eturn);
+      if (!E || E.h > 45 || E.w > 70) continue;
+      const L = layout(o);
+      const edgeN = L.stamps.filter((st) => st.kind === 'edge').length;
+      if (edgeN < 8 || JSON.stringify(o) === before) continue;
+      break;
+    }
+    write(); render();
+  }
+  $('pb-shuffle').onclick = shuffleBorder;
   document.addEventListener('change', (e) => { if (e.target.closest && e.target.closest('#pb-ctl')) render(); });
   $('pb-nums').onchange = render;
   $('btn-sheet').onclick = open;
@@ -347,5 +372,5 @@
   $('pb-place').onclick = place;
   $('pb-reset').onclick = () => { o = Object.assign({}, DEF); write(); render(); };
   document.addEventListener('keydown', (e) => { if (!$('pb').hidden && e.key === 'Escape') close(); });
-  BF.sheet = { open, close, layout, render, get last() { return last; }, get lastSVG() { return lastSVG; }, get opts() { return o; } };
+  BF.sheet = { shuffleBorder, open, close, layout, render, get last() { return last; }, get lastSVG() { return lastSVG; }, get opts() { return o; } };
 })();
