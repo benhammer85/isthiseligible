@@ -11,6 +11,15 @@ It is plain HTML, CSS and JavaScript. There is no build step and no server.
 - **On a phone:** the folder has to be served from a web address, like the one above, or Netlify, or any static host. Open that address on the phone and choose *Add to Home Screen*. It then opens like an app and works offline.
 - **Locally with a server:** run `python3 -m http.server` in this folder and open `http://localhost:8000`.
 
+## Make a print (type it, pick a border, get the steps)
+
+Press **Make** in the header. Type your words (Enter starts a new line), then pick:
+
+- a lettering style, size (1×, 2× or 3× poster letters) and ink;
+- one of six borders, or **Shuffle** for six new ones, or **No border**.
+
+The preview reads the right way round, and it shows the print size, the smallest paper it fits, and any characters the style lacks. **Show me the steps** puts the print on the board in stamping order: each letter first ("the H"), then the border ("border stamp 3 of 12", "corner 1 of 4", "ruled line, bar 5 of 22"). It then opens Build. A letter or motif that needs more than three passes is split into rounds ("the W, round 2"). Undo brings back what was on the board before.
+
 ## Using it
 
 | Do this | Mouse / keyboard | Touch |

@@ -308,13 +308,37 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   const placed = await pg.evaluate(() => ({ n: BF.app.design.items.length, ok: BF.app.analysis().ok, groups: new Set(BF.app.design.items.map((p) => p.group)).size }));
   ok(placed.n > 30 && placed.ok, `placing the sheet puts ${placed.n} pieces on the board with no warnings`);
   await pg.evaluate(() => { BF.app.load({ items: [] }); BF.placeTemplate(BF.TEMPLATES.find((t) => t.style === 'slab' && t.char === 'O')); });
-  await pg.click('#btn-sheet'); await pg.selectOption('#pb-around', 'design');
+  await pg.click('#btn-sheet'); await pg.click('#pb-reset'); await pg.selectOption('#pb-around', 'design');
   const ar = await pg.evaluate(() => { const l = BF.sheet.last; const d = l.stamps.find((s) => s.kind === 'design'); return { has: !!d, W: l.W, H: l.H }; });
   ok(ar.has && ar.W < 210, `border round the design frames the O (${ar.W} × ${ar.H} mm)`);
   await pg.click('#pb-place');
   const after = await pg.evaluate(() => { const o = BF.app.design.items.filter((p) => p.group === 1); return { n: BF.app.design.items.length, o: o.length }; });
   ok(after.n > after.o && after.o > 0, 'the frame is added round the letter, which stays put');
   await pg.evaluate(() => localStorage.removeItem('bf.sheet'));
+
+  // --- make a print: type, pick a border, get the steps
+  await pg.evaluate(() => localStorage.removeItem('bf.make'));
+  await pg.click('#btn-make');
+  await pg.fill('#mk-text', 'Hi yo'); await pg.waitForTimeout(700);
+  const wd = await pg.evaluate(() => { const w = BF.make.word; return { n: w.stamps.length, bottoms: w.stamps.map((s) => { const b = BF.designBounds(s.pieces); return Math.round(b.y + b.h); }), xs: w.stamps.map((s) => BF.designBounds(s.pieces).x) }; });
+  ok(wd.n === 4, `typing "Hi yo" sets 4 letters (${wd.n})`);
+  ok(new Set(wd.bottoms).size === 1, `letters sit on one baseline (${wd.bottoms.join(',')})`);
+  ok(wd.xs.every((x, i) => !i || x > wd.xs[i - 1]), 'letters run left to right');
+  ok(await pg.locator('.mk-b').count() === 6, 'six borders to choose from');
+  await pg.locator('.mk-b').nth(3).click();
+  ok(await pg.locator('.mk-b').nth(3).getAttribute('aria-pressed') === 'true', 'tapping a border picks it');
+  await pg.selectOption('#mk-style', 'lowercase'); await pg.waitForTimeout(300);
+  const lw = await pg.evaluate(() => BF.make.word.stamps.map((s) => s.ch).join(''));
+  ok(lw === 'hiyo', `lowercase style uses lowercase letters (${lw})`);
+  const yb = await pg.evaluate(() => { const st = BF.make.word.stamps; const b = (c) => { const s = st.find((x) => x.ch === c); const d = BF.designBounds(s.pieces); return d.y + d.h; }; return [b('h'), b('y')]; });
+  ok(yb[1] > yb[0] + 5, 'the y hangs below the baseline');
+  await pg.selectOption('#mk-style', 'slab'); await pg.waitForTimeout(300);
+  await pg.click('#mk-go'); await pg.waitForTimeout(300);
+  ok(await pg.locator('#build').isVisible(), 'Show me the steps opens the build guide');
+  const bs = await pg.evaluate(() => ({ msg: BF.app.analysis().msg, n: BF.build.steps.length, first: BF.build.steps.find((s) => s.kind === 'piece').label, last: BF.build.steps.filter((s) => s.kind === 'piece').pop().label, ok: BF.app.analysis().ok }));
+  ok(bs.first === 'the H' && /border|corner|ruled/.test(bs.last) && bs.ok, `steps go letters first, then the border (${bs.first} … ${bs.last}, ${bs.n} steps) ${bs.msg}`);
+  await pg.click('#b-close');
+  await pg.evaluate(() => { BF.app.undo(); localStorage.removeItem('bf.make'); });
 
   ok(errs.length === 0, 'no script errors: ' + errs.join(' | '));
 

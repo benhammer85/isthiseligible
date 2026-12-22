@@ -15,7 +15,8 @@
 <header id="top">
   <h1>BlockFace <i>stamp studio</i></h1>
   <nav>
-    <button id="btn-letters" class="primary">Library</button>
+    <button id="btn-make" class="primary">Make</button>
+    <button id="btn-letters">Library</button>
     <button id="btn-sheet">Patterns</button>
     <button id="btn-build">Build</button>
     <button id="btn-preview">Print</button>
@@ -162,6 +163,36 @@
   </div>
 </div>
 
+<div id="sheet-make" class="sheet" hidden>
+  <div class="sheet-card wide">
+    <div class="sheet-head"><h2>Make a print</h2><button class="close" data-close>Close</button></div>
+    <div id="mk-grid">
+      <div>
+        <h3>1. Type it</h3>
+        <textarea id="mk-text" rows="3" aria-label="Your words" placeholder="Type your words. Press Enter for a new line." spellcheck="false"></textarea>
+        <div class="row wrap">
+          <label>Letters <select id="mk-style"></select></label>
+          <label>Size <select id="mk-scale"><option value="1">TypeBook size</option><option value="2">Poster, 2×</option><option value="3">Poster, 3×</option></select></label>
+          <label>Ink <select id="mk-ink"><option value="1">Vermilion</option><option value="2">Blue</option><option value="3">Marigold</option></select></label>
+        </div>
+        <h3>2. Pick a border</h3>
+        <div class="row wrap">
+          <button id="mk-shuffle">Shuffle borders</button>
+          <label class="switch"><input type="checkbox" id="mk-none"> No border</label>
+        </div>
+        <div id="mk-borders"></div>
+      </div>
+      <div>
+        <h3>3. Check it, then follow the steps</h3>
+        <svg id="mk-view" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>
+        <p id="mk-info" class="note"></p>
+        <button id="mk-go" class="primary big">Show me the steps</button>
+        <p class="note">This puts the print on the board in stamping order, letter by letter, then round the border, and opens the step-by-step guide.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="sheet-preview" class="sheet" hidden>
   <div class="sheet-card">
     <div class="sheet-head"><h2>Printed result</h2><button class="close" data-close>Close</button></div>
@@ -177,6 +208,7 @@
       <button id="btn-save" class="primary">Save</button>
     </div>
     <div id="saved"></div>
+    <button id="btn-preview2" class="phone-only">Show the printed result</button>
     <h3>Export at 1:1</h3>
     <div class="row wrap">
       <button id="ex-png">PNG</button>
@@ -283,6 +315,7 @@
 <script src="js/app.js"></script>
 <script src="js/build.js"></script>
 <script src="js/sheet.js"></script>
+<script src="js/make.js"></script>
 <script>
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});

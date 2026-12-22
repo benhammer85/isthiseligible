@@ -44,7 +44,9 @@
     const pieces = M.list.map((p) => {
       const q = BF.transformed(p, { mirror, angle, cx: mcx, cy: mcy, dx: cx - mcx, dy: cy - mcy });
       // a motif that needs passes of its own keeps them; otherwise the stamping takes the chosen ink
-      q.pass = M.multi ? Math.min(3, M.plan.passOf.get(p.uid)) : ink;
+      const k = M.multi ? M.plan.passOf.get(p.uid) : 0;
+      q.pass = M.multi ? ((k - 1) % 3) + 1 : ink;
+      q.group = M.multi ? Math.floor((k - 1) / 3) : 0; // past three passes: another round
       q.ink = ink;
       return q;
     });
@@ -148,7 +150,7 @@
     let inner = { x0: o.margin, y0: o.margin, x1: W - o.margin, y1: H - o.margin };
     let shift = null, around = null;
     if (o.around === 'design') {
-      const d = app.design.items.slice();
+      const d = (o.designItems || app.design.items).slice();
       if (!d.length) notes.push('Nothing on the board to frame yet.');
       else {
         const b = BF.designBounds(d);
@@ -203,9 +205,9 @@
 
   /* ---------- drawing ---------- */
   const INK = () => app.INKS;
-  function sheetSVG(L, mode) {
+  function sheetSVG(L, mode, readable) {
     // mode: 'view' (paper with grain), 'export' (crisp, mm sized), 'guide' (outlines, numbers, marks)
-    const mir = app.opts.mirror;
+    const mir = app.opts.mirror && !readable;
     const T = (pts) => pts.map(([x, y]) => [mir ? L.W - x : x, y]);
     const sz = mode === 'view' ? '' : `width="${fmt(L.W)}mm" height="${fmt(L.H)}mm"`;
     let body = '';
@@ -338,26 +340,37 @@
 
   /* a random border: edge motif, turn, spacing, corners, rules and ink, tried until it
      leaves a fair share of the sheet for the fill and actually fits */
-  function shuffleBorder() {
+  /* motif values for borders, without the UI */
+  function borderChoices() {
+    groovy = BF.groovy.all({ big: false, waves: 3, repeats: 4 });
+    return groovy.map((t) => 'g:' + t.char).concat((BF.SHAPES || []).filter((x) => x.cat === 'icons').map((x) => 's:' + x.id), BF.PIECES.map((p) => 'p:' + p.id));
+  }
+  /* a random border on top of base options: edge motif, turn, spacing, corners, rules and
+     ink, tried until it fits with enough repeats along the edges */
+  function randomBorder(base, minEdges) {
     const pick = (a) => a[Math.floor(Math.random() * a.length)];
-    const vals = (id) => [...el(id).options].map((x) => x.value).filter((v) => v !== 'board' || app.design.items.length);
-    const edges = vals('edge'), corners = vals('corner').filter((v) => v !== 'board');
-    const before = JSON.stringify(o);
+    const edges = borderChoices(), corners = edges.concat(['same', 'same', 'none']);
+    const before = JSON.stringify(base);
+    let r = Object.assign({}, base);
     for (let tries = 0; tries < 40; tries++) {
-      if (o.around === 'off') o.around = 'paper';
-      o.edge = pick(edges); o.eturn = pick([0, 90, 180, 270]);
-      o.espace = pick([0, 0, 5, 10]);
-      o.corner = Math.random() < 0.25 ? 'same' : Math.random() < 0.15 ? 'none' : pick(corners);
-      o.mirrorMid = Math.random() < 0.5;
-      o.rules = pick(['none', 'single', 'single', 'double']);
-      o.bink = pick([1, 2, 3]);
-      const E = getMotif(o.edge, o.eturn);
+      r = Object.assign({}, base);
+      if (r.around === 'off') r.around = 'paper';
+      r.edge = pick(edges); r.eturn = pick([0, 90, 180, 270]);
+      r.espace = pick([0, 0, 5, 10]);
+      r.corner = pick(corners);
+      r.mirrorMid = Math.random() < 0.5;
+      r.rules = pick(['none', 'single', 'single', 'double']);
+      r.bink = pick([1, 2, 3]);
+      const E = getMotif(r.edge, r.eturn);
       if (!E || E.h > 45 || E.w > 70) continue;
-      const L = layout(o);
-      const edgeN = L.stamps.filter((st) => st.kind === 'edge').length;
-      if (edgeN < 8 || JSON.stringify(o) === before) continue;
+      const L = layout(r);
+      if (L.stamps.filter((st) => st.kind === 'edge').length < (minEdges || 8) || JSON.stringify(r) === before) continue;
       break;
     }
+    return r;
+  }
+  function shuffleBorder() {
+    o = randomBorder(o);
     write(); render();
   }
   $('pb-shuffle').onclick = shuffleBorder;
@@ -372,5 +385,5 @@
   $('pb-place').onclick = place;
   $('pb-reset').onclick = () => { o = Object.assign({}, DEF); write(); render(); };
   document.addEventListener('keydown', (e) => { if (!$('pb').hidden && e.key === 'Escape') close(); });
-  BF.sheet = { shuffleBorder, open, close, layout, render, get last() { return last; }, get lastSVG() { return lastSVG; }, get opts() { return o; } };
+  BF.sheet = { shuffleBorder, randomBorder, sheetSVG, DEF, open, close, layout, render, get last() { return last; }, get lastSVG() { return lastSVG; }, get opts() { return o; } };
 })();

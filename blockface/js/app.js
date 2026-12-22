@@ -497,8 +497,8 @@
   /* Poster letters: the TypeBook letter scaled 2× or 3× and laid out on the 10 mm grid,
      then built from straight bars. Each run of cells along a stroke becomes the longest
      bars that fit (40, 30, 20 or 10 mm), upright in upright strokes, flat in flat ones. */
-  function bigLetter(t, k) {
-    closeSheets();
+  function bigLetter(t, k) { closeSheets(); placeTemplate(bigTemplate(t, k)); }
+  function bigTemplate(t, k) {
     const list = tplItems(t, 0, 0, 1);
     const b = BF.designBounds(list);
     const C = 10, cols = Math.ceil(b.w * k / C), rows = Math.ceil(b.h * k / C);
@@ -546,8 +546,9 @@
     // how much of the scaled outline the bars cover
     let tot = 0, hit = 0;
     for (let y = 0; y < fine.H; y++) for (let x = 0; x < fine.W; x++) if (fine.data[y * fine.W + x]) { tot++; if (on[Math.floor(y / f) * cols + Math.floor(x / f)]) hit++; }
-    placeTemplate({ style: 'big' + k, char: t.char + '×' + k, label: `${t.char} at ${k}×`, pieces, coverage: tot ? hit / tot : 0, unmatched: [] });
+    return { style: 'big' + k, char: t.char + '×' + k, label: `${t.char} at ${k}×`, pieces, coverage: tot ? hit / tot : 0, unmatched: [] };
   }
+  BF.bigTemplate = bigTemplate;
   BF.bigLetter = bigLetter;
   function placeTemplate(t) {
     snapshot();
@@ -842,6 +843,7 @@
     slot.appendChild($('preview'));
     slot.appendChild($('edition'));
   };
+  $('btn-preview2').onclick = () => $('btn-preview').click();
   $('btn-menu').onclick = () => { $('design-name').value = design.name || ''; renderSaved(); openSheet('sheet-menu'); };
 
   /* ---------- save / load ---------- */
@@ -862,7 +864,7 @@
     if (l) { snapshot(); design = JSON.parse(JSON.stringify(all[l.dataset.load])); design.refs = design.refs || []; sel.clear(); changed(); closeSheets(); fit(); }
     if (d) { delete all[d.dataset.del]; store.set('bf.designs', all); renderSaved(); }
   });
-  $('btn-clear').onclick = () => { if (!items().length) return; snapshot(); design.items = []; design.refs = []; sel.clear(); changed(); closeSheets(); toast('Board cleared. Undo brings it back.'); };
+  $('btn-clear').onclick = () => { if (!items().length) return; snapshot(); design.items = []; design.refs = []; design.labels = {}; sel.clear(); changed(); closeSheets(); toast('Board cleared. Undo brings it back.'); };
 
   function validDesign(d) {
     if (!d || !Array.isArray(d.items)) return null;
@@ -873,6 +875,7 @@
     }
     for (const r of d.refs || []) if (Array.isArray(r.pts)) out.refs.push({ group: +r.group || 0, x: +r.x || 0, y: +r.y || 0, pts: r.pts.map(([x, y]) => [+x, +y]) });
     out.nextGroup = Math.max(1, ...out.items.map((p) => p.group + 1));
+    if (d.labels && typeof d.labels === 'object') { out.labels = {}; for (const [k, v] of Object.entries(d.labels)) out.labels[+k] = String(v).slice(0, 60); }
     return out;
   }
   $('im-json').onchange = async (e) => {
@@ -904,7 +907,7 @@
     showExport(`SVG · ${fmt(r.W)} × ${fmt(r.H)} mm`, blob, 'svg', text, URL.createObjectURL(blob));
   };
   $('ex-json').onclick = () => {
-    const text = JSON.stringify({ app: 'blockface', version: 1, name: design.name, items: items().map(({ piece, x, y, rot, flip, pass, group }) => ({ piece, x, y, rot, flip, pass, group })), refs: design.refs }, null, 1);
+    const text = JSON.stringify({ app: 'blockface', version: 1, name: design.name, items: items().map(({ piece, x, y, rot, flip, pass, group }) => ({ piece, x, y, rot, flip, pass, group })), refs: design.refs, labels: design.labels }, null, 1);
     showExport('Design JSON', new Blob([text], { type: 'application/json' }), 'json', text);
   };
   $('ex-png').onclick = async () => {
@@ -1001,6 +1004,7 @@
   BF.app = {
     get design() { return design; }, get opts() { return opts; }, get sel() { return sel; }, get view() { return view; },
     analysis: () => analysis, changed, addPiece, rotateSel, flipSel, setPass, autoPasses, undo, fit, toast, previewSVG, validDesign,
+    tplItems, tplByStyle,
     select(uids) { sel = new Set(uids); renderBoard(); renderStatus(); },
     showExport, closeSheets, INKS,
     /* the motif for patterns: the selection, or everything on the board */
@@ -1008,13 +1012,17 @@
     /* add pattern stampings: [{pieces:[...]}], each stamping its own group (per source group) */
     addStampings(stamps, replaceUids) {
       snapshot();
-      if (replaceUids) { const gone = new Set(replaceUids); design.items = items().filter((p) => !gone.has(p.uid)); }
+      if (replaceUids === 'all') { design.items = []; design.refs = []; design.labels = {}; }
+      else if (replaceUids) { const gone = new Set(replaceUids); design.items = items().filter((p) => !gone.has(p.uid)); }
       const fresh = new Set();
+      design.labels = design.labels || {};
       for (const st of stamps) {
         const gmap = new Map();
+        for (const key of [...new Set(st.pieces.map((q) => q.group || 0))].sort((a, b) => a - b)) {
+          gmap.set(key, design.nextGroup++); if (st.label) design.labels[gmap.get(key)] = key ? `${st.label}, round ${key + 1}` : st.label;
+        }
         for (const q of st.pieces) {
           const key = q.group || 0;
-          if (!gmap.has(key)) gmap.set(key, design.nextGroup++);
           const p = { uid: design.next++, piece: q.piece, x: q.x, y: q.y, rot: q.rot, flip: !!q.flip, pass: q.pass || 1, group: gmap.get(key) };
           design.items.push(p); fresh.add(p.uid);
         }

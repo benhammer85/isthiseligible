@@ -21,21 +21,24 @@
     // letters in reading order, loose pieces last
     const groups = new Map();
     for (const p of items) { const g = p.group || 0; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
-    const order = [...groups.entries()].sort((a, b) => (a[0] === 0) - (b[0] === 0) || BF.designBounds(a[1]).x - BF.designBounds(b[1]).x);
+    // made in one go (a typed print): follow the order it was made in; otherwise left to right
+    const labels = app.design.labels || {};
+    const made = Object.keys(labels).length > 0;
+    const order = [...groups.entries()].sort((a, b) => (a[0] === 0) - (b[0] === 0) || (made ? a[0] - b[0] : BF.designBounds(a[1]).x - BF.designBounds(b[1]).x));
     const out = [{ kind: 'parts', items }];
     const done = []; const ink = [];
     const multiGroup = order.length > 1;
     order.forEach(([g, list], gi) => {
       const passes = [...new Set(list.map((p) => (app.opts.passes ? p.pass : 1)))].sort();
-      const label = multiGroup ? (g ? `Part ${gi + 1}` : 'Loose pieces') : '';
+      const label = labels[g] || (multiGroup ? (g ? `Part ${gi + 1}` : 'Loose pieces') : '');
       passes.forEach((k, pi) => {
         const inPass = list.filter((p) => (app.opts.passes ? p.pass : 1) === k).sort((a, b) => a.y - b.y || a.x - b.x);
         const onPlate = [];
         inPass.forEach((p) => {
           onPlate.push(p);
-          out.push({ kind: 'piece', p, plate: onPlate.slice(), ink: ink.slice(), label, pass: k, passes: passes.length });
+          out.push({ kind: 'piece', p, plate: onPlate.slice(), ink: ink.slice(), label, pass: k, passes: passes.length, area: list });
         });
-        out.push({ kind: 'stamp', plate: onPlate.slice(), ink: ink.slice(), label, pass: k, passes: passes.length, last: pi === passes.length - 1 });
+        out.push({ kind: 'stamp', plate: onPlate.slice(), ink: ink.slice(), label, pass: k, passes: passes.length, last: pi === passes.length - 1, area: list });
         for (const p of inPass) ink.push(BF.placedPoints(p));
         done.push(...inPass);
       });
@@ -51,7 +54,12 @@
 
   function show() {
     const s = steps[at];
-    const bounds = BF.designBounds(app.design.items) || { x: 0, y: 0, w: 60, h: 60 };
+    let bounds = BF.designBounds(app.design.items) || { x: 0, y: 0, w: 60, h: 60 };
+    // on a big print, zoom in on the part being built, with some of its surroundings
+    if (s.area && Math.max(bounds.w, bounds.h) > 160) {
+      const a = BF.designBounds(s.area), m = Math.max(30, 120 - Math.max(a.w, a.h)) / 2;
+      bounds = { x: a.x - m, y: a.y - m, w: a.w + 2 * m, h: a.h + 2 * m };
+    }
     $('b-bar').style.width = (at / (steps.length - 1)) * 100 + '%';
     $('b-count').textContent = `${at} / ${steps.length - 1}`;
     $('b-prev').disabled = at === 0;
@@ -73,7 +81,7 @@
       view.setScene({ blocks: s.plate.map((p) => block(p, p === s.p)), ink: s.ink }, bounds);
     } else if (s.kind === 'stamp') {
       callout.innerHTML = '';
-      msg.innerHTML = `<span>Ink the plate and stamp${s.passes > 1 ? ` pass ${s.pass}` : ''}${s.label ? ' of ' + esc(s.label.toLowerCase()) : ''}.${s.last ? '' : ' Lift the pieces off for the next pass, lining up with the print.'}</span>`;
+      msg.innerHTML = `<span>Ink the plate and stamp ${s.label ? esc(s.label) : 'it'}${s.passes > 1 ? ` (pass ${s.pass} of ${s.passes})` : ''}.${s.last ? '' : ' Lift the pieces off for the next pass, lining up with the print.'}</span>`;
       view.setScene({ blocks: s.plate.map((p) => block(p, false)), ink: s.ink }, bounds);
     } else {
       callout.innerHTML = '';
