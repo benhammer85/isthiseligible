@@ -44,31 +44,54 @@
     }
   }
 
-  /* target: {W, H, data: Uint8Array(W*H)} at RES; opts.maxUses: copies per piece (1 = one kit). */
+  /* Row masks: bit b of a shape row is cell x+b; for a map, win[y*W+x] holds cells x..x+31 of row y. */
+  function rowMasks(s) {
+    const rows = new Uint32Array(s.H);
+    for (const [x, y] of s.cells) rows[y] |= 1 << x;
+    return rows;
+  }
+  function windows(map, W, H, out) {
+    for (let y = 0; y < H; y++) { let v = 0; for (let x = W - 1; x >= 0; x--) { v = ((v << 1) | map[y * W + x]) >>> 0; out[y * W + x] = v; } }
+    return out;
+  }
+  const pop = (v) => { v -= (v >>> 1) & 0x55555555; v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0xf0f0f0f) * 0x1010101) >>> 24; };
+
+  /* target: {W, H, data: Uint8Array(W*H)} at RES; opts.maxUses: copies per piece (1 = one kit).
+     Scores with bit masks (32 cells per word) and skips any position whose box holds too little
+     uncovered target to pass the 45% test: the same answer as checking every cell, much faster. */
   function solve(target, opts = {}) {
     if (!shapes) buildShapes();
+    for (const s of shapes) if (!s.rows) s.rows = rowMasks(s);
     const maxUses = opts.maxUses || 1;
     const spillW = opts.spill ?? 3, overW = opts.over ?? 1.2;
     const { W, H, data } = target;
-    const covered = new Uint8Array(W * H);
+    const covered = new Uint8Array(W * H), free = new Uint8Array(W * H);
+    const dataWin = windows(data, W, H, new Uint32Array(W * H)), freeWin = new Uint32Array(W * H);
+    const sat = new Int32Array((W + 1) * (H + 1));
     const uses = new Map();
     const placed = [];
-    for (let iter = 0; iter < 60; iter++) {
+    for (let iter = 0; iter < (opts.maxPieces || 60); iter++) {
+      for (let i = 0; i < W * H; i++) free[i] = data[i] && !covered[i] ? 1 : 0;
+      windows(free, W, H, freeWin);
+      for (let y = 0; y < H; y++) { let row = 0; for (let x = 0; x < W; x++) { row += free[y * W + x]; sat[(y + 1) * (W + 1) + x + 1] = sat[y * (W + 1) + x + 1] + row; } }
+      const freeIn = (x0, y0, w, h) => { const x1 = Math.min(W, x0 + w), y1 = Math.min(H, y0 + h); return sat[y1 * (W + 1) + x1] - sat[y0 * (W + 1) + x1] - sat[y1 * (W + 1) + x0] + sat[y0 * (W + 1) + x0]; };
       let best = null, bestScore = 0;
       for (const s of shapes) {
         if ((uses.get(s.piece) || 0) >= maxUses) continue;
         if (opts.square && s.rot % 90) continue;
         if (s.W > W + 1 || s.H > H + 1) continue;
+        const need = 0.45 * s.area, rows = s.rows;
         const xs = positions(W, s.W), ys = positions(H, s.H);
         for (const y0 of ys) for (const x0 of xs) {
-          let gain = 0, spill = 0, over = 0;
-          for (let k = 0; k < s.cells.length; k++) {
-            const x = x0 + s.cells[k][0], y = y0 + s.cells[k][1];
-            if (x < 0 || y < 0 || x >= W || y >= H) { spill++; continue; }
-            const i = y * W + x;
-            if (!data[i]) spill++; else if (covered[i]) over++; else gain++;
+          if (freeIn(x0, y0, s.W, s.H) < need) continue;
+          let gain = 0, inData = 0;
+          for (let r = 0; r < s.H; r++) {
+            const y = y0 + r; if (y >= H) break;
+            const m = rows[r]; if (!m) continue;
+            gain += pop(freeWin[y * W + x0] & m); inData += pop(dataWin[y * W + x0] & m);
           }
-          if (gain < 0.45 * s.area) continue;
+          if (gain < need) continue;
+          const spill = s.area - inData, over = inData - gain;
           const score = (gain - spillW * spill - overW * over) * (s.rot % 90 ? 0.9 : 1);
           if (score > bestScore + 1e-9 && score > 0.4 * s.area) { bestScore = score; best = { s, x0, y0 }; }
         }
@@ -94,7 +117,7 @@
   /* Best of a few weightings: the one with good coverage and the fewest pieces. */
   function solveBest(target, opts = {}) {
     let best = null;
-    for (const spill of [3, 1.5]) for (const over of [3, 1.2, 0.4]) {
+    for (const spill of opts.fast ? [3] : [3, 1.5]) for (const over of opts.fast ? [1.2, 0.4] : [3, 1.2, 0.4]) {
       const r = solve(target, Object.assign({}, opts, { spill, over }));
       const list = r.pieces.map((q, i) => ({ uid: i + 1, ...q }));
       const passes = list.length ? BF.feasibility(list).passes : 1;

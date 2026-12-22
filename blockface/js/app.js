@@ -451,7 +451,7 @@
   function renderLetters() {
     const st = BF.STYLES.find((s) => s.id === curStyle) || BF.STYLES[0];
     $('style-tabs').innerHTML = BF.STYLES.map((s) => `<button role="tab" data-style="${s.id}" aria-selected="${s.id === st.id}">${esc(s.name)}</button>`).join('');
-    $('style-note').textContent = `${st.name}: type height ${st.height ? st.height + ' mm' : '40 to 70 mm'}. Tap letters to spell a word; each one lands to the right of the last. Colours show the planned passes.`;
+    $('style-note').textContent = `${st.name}: type height ${st.height ? st.height + ' mm' : '40 to 70 mm'}. Tap letters to spell a word; each one lands to the right of the last. Colours show the planned passes.` + (+$('lt-scale').value > 1 ? ` Poster size refills the letter with pieces at ${$('lt-scale').value}× (${st.height ? st.height * $('lt-scale').value + ' mm tall' : 'two or three times as tall'}), reusing pieces over several passes.` : '');
     $('gallery').innerHTML = tplByStyle(st.id).map((t) => {
       const [k, label] = tagFor(t);
       return `<button class="gl" data-char="${esc(t.char)}" aria-label="${esc(st.name)} ${esc(t.char)}">${tplSVG(t)}<span class="ch">${esc(t.char)}</span><span class="tag ${k}">${label}</span></button>`;
@@ -462,6 +462,7 @@
         BF.STYLES.map((s) => { const l = bad.filter((t) => t.style === s.id).map((t) => esc(t.char)); return l.length ? `<strong>${esc(s.name)}:</strong> ${l.join(' ')}` : ''; }).filter(Boolean).join('<br>') + '</p>'
       : '<p>Every letter matched.</p>';
   }
+  $('lt-scale').onchange = () => renderLetters();
   $('style-tabs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-style]'); if (!b) return;
     curStyle = b.dataset.style; store.set('bf.style', curStyle); renderLetters();
@@ -469,27 +470,54 @@
   $('gallery').addEventListener('click', (e) => {
     const b = e.target.closest('[data-char]'); if (!b) return;
     const t = tplByStyle(curStyle).find((x) => x.char === b.dataset.char);
+    const k = +$('lt-scale').value;
+    if (k > 1) return bigLetter(t, k);
     placeTemplate(t);
     closeSheets();
   });
+  /* Poster letters: the TypeBook letter scaled up, refilled with real pieces. Strokes
+     become 20 or 30 mm wide, so the solver may reuse pieces over several passes. */
+  function bigLetter(t, k) {
+    closeSheets();
+    toast(`Building ${t.char} at ${k}×…`);
+    const list = tplItems(t, 0, 0, 1);
+    const b = BF.designBounds(list);
+    const target = BF.solver.targetFrom(Math.ceil(b.w * k / 5) * 5, Math.ceil(b.h * k / 5) * 5, (ctx) => {
+      ctx.fillStyle = '#000';
+      for (const p of list) {
+        ctx.beginPath();
+        BF.placedPoints(p).forEach(([x, y], i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, (x - b.x) * k, (y - b.y) * k));
+        ctx.closePath(); ctx.fill();
+      }
+    });
+    setTimeout(() => {
+      const r = BF.solver.solveBest(target, { maxUses: 99, maxPieces: 40 * k * k, fast: true });
+      placeTemplate({ style: 'big' + k, char: t.char + '×' + k, label: `${t.char} at ${k}×`, pieces: r.pieces, coverage: r.coverage, unmatched: [] });
+    }, 40);
+  }
+  BF.bigLetter = bigLetter;
   function placeTemplate(t) {
     snapshot();
     const b = BF.designBounds(items());
     const ox = b ? BF.snapTo(b.x + b.w + 10, 10) : 0;
     const oy = b ? BF.snapTo(b.y, 10) : 0;
-    const g = design.nextGroup++;
+    const g = design.nextGroup;
     const list = tplItems(t, ox, oy, g);
     const plan = BF.planPasses(list);
+    // more than three passes: stamp in rounds of three, each round its own group
+    const rounds = Math.ceil(plan.count / 3);
+    design.nextGroup += rounds;
     const fresh = new Set();
     for (const p of list) {
-      p.pass = Math.min(3, plan.passOf.get(p.uid));
+      const k = plan.passOf.get(p.uid);
+      p.pass = ((k - 1) % 3) + 1; p.group = g + Math.floor((k - 1) / 3);
       p.uid = design.next++; fresh.add(p.uid); design.items.push(p);
     }
     for (const u of t.unmatched || []) design.refs.push({ group: g, x: ox, y: oy, pts: u });
     if (plan.count > 1 && !opts.passes) { opts.passes = true; $('opt-passes').checked = true; }
     sel = fresh;
     changed(); fit();
-    toast(`${t.label || t.char} placed: ${list.length} pieces${plan.count > 1 ? `, ${plan.count} passes` : ''}`);
+    toast(`${t.label || t.char} placed: ${list.length} pieces${plan.count > 1 ? `, ${plan.count} passes` : ''}${rounds > 1 ? ` in ${rounds} rounds` : ''}${t.coverage ? ` · ${Math.round(t.coverage * 100)}% of the outline` : ''}`);
   }
   BF.placeTemplate = placeTemplate;
 
@@ -502,9 +530,122 @@
     if (id === 'letters') renderLetters();
     if (id === 'shapes') renderShapes();
     if (id === 'draw') renderDraw();
+    if (id === 'wavy') renderWavy();
+    if (id === 'pattern') renderPattern();
     if (id === 'emoji' && !emoResult) buildEmoji();
   }
   $('lib-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-lib]'); if (b) showLib(b.dataset.lib); });
+
+  /* ---------- wavy & groovy ---------- */
+  let wavyList = [];
+  function renderWavy() {
+    wavyList = BF.groovy.all({ big: $('gv-size').value === 'l', waves: +$('gv-waves').value, repeats: +$('gv-len').value });
+    $('gv-gallery').innerHTML = wavyList.map((t, i) => {
+      const [k, label] = tagFor(t);
+      return `<button class="gl" data-gv="${i}" aria-label="${esc(t.label)}">${tplSVG(t)}<span class="ch sm">${esc(t.label)}</span><span class="tag ${k}">${label} · ${Math.round(t.w)} × ${Math.round(t.h)} mm</span></button>`;
+    }).join('');
+  }
+  for (const id of ['gv-size', 'gv-waves', 'gv-len']) $(id).onchange = renderWavy;
+  $('gv-gallery').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-gv]'); if (!b) return;
+    placeTemplate(wavyList[+b.dataset.gv]); closeSheets();
+  });
+
+  /* ---------- patterns & borders: repeat a motif ---------- */
+  const opt = (vals, sel) => vals.map((v) => `<option${v === sel ? ' selected' : ''}>${v}</option>`).join('');
+  $('pt-n').innerHTML = opt([2, 3, 4, 5, 6, 8, 10, 12, 16, 24], 6);
+  $('pt-rows').innerHTML = opt([2, 3, 4, 5, 6, 8], 3);
+  let ptResult = null;
+  function motif() {
+    const list = sel.size ? items().filter((p) => sel.has(p.uid)) : items().slice();
+    return { list, fromSel: sel.size > 0 };
+  }
+  /* Returns the copies as [{angle, mirror, cx, cy}] target centres, in mm. */
+  function patternCopies(b, o) {
+    const out = [];
+    const sq = Math.max(b.w, b.h) + o.gap;
+    const half5 = (v) => Math.ceil(v * 2 - 0.1) / 2;
+    const turn = o.twist === 'r90', sx = half5((turn ? sq : b.w + o.gap)), sy = half5((turn ? sq : b.h + o.gap));
+    const tw = (i) => ({ angle: o.twist === 'r90' ? 90 * i : o.twist === 'r180' && i % 2 ? 180 : 0, mirror: o.twist === 'mirror' && i % 2 === 1 });
+    if (o.mode === 'row' || o.mode === 'col')
+      for (let i = 0; i < o.n; i++) out.push(Object.assign(tw(i), o.mode === 'row' ? { cx: i * sx, cy: 0 } : { cx: 0, cy: i * sy }));
+    else if (o.mode === 'grid')
+      for (let j = 0; j < o.rows; j++) for (let i = 0; i < o.n; i++)
+        out.push(Object.assign(tw(i + j), { cx: i * sx + (o.twist === 'brick' && j % 2 ? sx / 2 : 0), cy: j * sy }));
+    else if (o.mode === 'ring') {
+      const R = Math.max((b.w + o.gap) / (2 * Math.sin(Math.PI / o.n)), b.h / 2 + 5);
+      for (let k = 0; k < o.n; k++) {
+        const a = (360 / o.n) * k, r = (a * Math.PI) / 180;
+        const t = tw(k);
+        out.push({ angle: a + t.angle, mirror: t.mirror, cx: R * Math.sin(r), cy: -R * Math.cos(r) });
+      }
+    } else if (o.mode === 'frame') {
+      const s = half5(sq), A = o.n, B = o.rows;
+      for (let i = 0; i < A; i++) out.push({ angle: 0, cx: i * s, cy: 0 });
+      for (let j = 0; j < B; j++) out.push({ angle: 90, cx: A * s, cy: j * s });
+      for (let i = A; i > 0; i--) out.push({ angle: 180, cx: i * s, cy: B * s });
+      for (let j = B; j > 0; j--) out.push({ angle: 270, cx: 0, cy: j * s });
+    }
+    return out;
+  }
+  function buildPattern() {
+    const { list, fromSel } = motif();
+    const mode = $('pt-mode').value;
+    $('pt-rows-l').hidden = !(mode === 'grid' || mode === 'frame');
+    $('pt-n-l').textContent = mode === 'frame' ? 'Across' : mode === 'grid' ? 'Columns' : 'Copies';
+    $('pt-src').textContent = !list.length ? 'Put a motif on the board first: a piece, a letter or a wavy form. Select part of the board to repeat only that.'
+      : `Repeating ${fromSel ? 'the selected' : 'everything on the board:'} ${list.length} piece${list.length > 1 ? 's' : ''}. Each copy is one stamping of the motif, so the kit only needs the pieces in it.`;
+    if (!list.length) { ptResult = null; $('pt-view').innerHTML = ''; $('pt-info').textContent = ''; $('pt-place').disabled = true; return; }
+    const b = BF.designBounds(list);
+    const o = { mode, n: +$('pt-n').value, rows: +$('pt-rows').value, gap: +$('pt-gap').value, twist: $('pt-twist').value };
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    const single = new Set(list.map((p) => (opts.passes ? p.pass : 1))).size === 1;
+    const two = $('pt-two').checked && single;
+    const out = [];
+    patternCopies(b, o).forEach((c, ci) => {
+      for (const p of list) {
+        const q = BF.transformed(p, { mirror: c.mirror, angle: c.angle, cx, cy, dx: c.cx - cx, dy: c.cy - cy });
+        q.copy = ci; q.srcGroup = p.group || 0;
+        if (two) q.pass = (ci % 2) + 1; else if (!opts.passes) q.pass = 1;
+        out.push(q);
+      }
+    });
+    // keep the first copy where the motif was
+    const pb = BF.designBounds(out);
+    const first = BF.designBounds(out.filter((q) => q.copy === 0));
+    const dx = mode === 'ring' || mode === 'frame' ? b.x - pb.x : b.x - first.x, dy = mode === 'ring' || mode === 'frame' ? b.y - pb.y : b.y - first.y;
+    for (const q of out) { q.x = Math.round((q.x + dx) * 100) / 100; q.y = Math.round((q.y + dy) * 100) / 100; }
+    const copies = out.length / list.length;
+    ptResult = { out, list, two };
+    const fb = BF.designBounds(out);
+    const ink = (q) => (two || opts.passes ? ['var(--p1)', 'var(--p2)', 'var(--p3)'][(q.pass || 1) - 1] : 'var(--ink)');
+    $('pt-view').setAttribute('viewBox', `${fb.x - 4} ${fb.y - 4} ${fb.w + 8} ${fb.h + 8}`);
+    $('pt-view').innerHTML = out.map((q) => `<path fill="${ink(q)}" fill-opacity=".88" d="${BF.pathD(BF.placedPoints(q))}"/>`).join('');
+    $('pt-info').textContent = `${copies} copies · ${fmt(fb.w)} × ${fmt(fb.h)} mm · ${out.length} stampings in all.` + (two ? ' Two inks: stamp the odd copies, change ink, then the even ones.' : $('pt-two').checked ? ' Two inks needs a one-pass motif.' : '');
+    $('pt-place').disabled = false;
+  }
+  function renderPattern() { buildPattern(); }
+  for (const id of ['pt-mode', 'pt-n', 'pt-rows', 'pt-gap', 'pt-twist', 'pt-two']) $(id).onchange = buildPattern;
+  $('pt-place').onclick = () => {
+    if (!ptResult) return;
+    snapshot();
+    const { out, list, two } = ptResult;
+    const gone = new Set(list.map((p) => p.uid));
+    const oldGroups = new Set(list.map((p) => p.group).filter(Boolean));
+    design.items = items().filter((p) => !gone.has(p.uid));
+    design.refs = design.refs.filter((r) => !oldGroups.has(r.group));
+    const gmap = new Map(); const fresh = new Set();
+    for (const q of out) {
+      const key = q.copy + '/' + q.srcGroup;
+      if (!gmap.has(key)) gmap.set(key, design.nextGroup++);
+      const p = { uid: design.next++, piece: q.piece, x: q.x, y: q.y, rot: q.rot, flip: q.flip, pass: q.pass || 1, group: gmap.get(key) };
+      design.items.push(p); fresh.add(p.uid);
+    }
+    if (two && !opts.passes) { opts.passes = true; $('opt-passes').checked = true; }
+    sel = fresh; closeSheets(); changed(); fit();
+    toast(`Pattern placed: ${out.length / list.length} copies`);
+  };
+  BF.pattern = { build: buildPattern, get result() { return ptResult; } };
 
   /* ---------- shapes (ready-made) ---------- */
   let curCat = 'icons';
@@ -756,6 +897,7 @@
   $('act-pass').onclick = () => setPass('next');
   $('act-del').onclick = deleteSel;
   $('act-dup').onclick = duplicateSel;
+  $('act-pat').onclick = () => { showLib('pattern'); openSheet('sheet-letters'); };
   $('btn-undo').onclick = undo;
   $('btn-auto').onclick = autoPasses;
   $('z-in').onclick = () => zoom(1.3);

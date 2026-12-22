@@ -139,5 +139,23 @@
     return { kind, passes: plan.count, repeats, overlaps: ov, plan };
   }
 
-  Object.assign(BF, { orient, placedPoints, bounds, designBounds, pathD, snapTo, rotated, norm, overlapArea, overlaps, planPasses, feasibility });
+  /* Mirror (about the vertical line x = cx) and/or rotate (by angle degrees about cx, cy)
+     a placed piece, then shift it by dx, dy. Works for any angle: the placed outline is
+     transformed and the new box corner read off it, so pieces keep their exact shape. */
+  function transformed(p, t) {
+    const cx = t.cx || 0, cy = t.cy || 0;
+    let pts = placedPoints(p), flip = !!p.flip, rot = p.rot;
+    if (t.mirror) { pts = pts.map(([x, y]) => [2 * cx - x, y]); flip = !flip; rot = -rot; }
+    if (t.angle) {
+      const a = (t.angle * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+      pts = pts.map(([x, y]) => [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c]);
+      rot += t.angle;
+    }
+    let mx = Infinity, my = Infinity;
+    for (const [x, y] of pts) { if (x < mx) mx = x; if (y < my) my = y; }
+    const r2 = (v) => Math.round(v * 100) / 100;
+    return Object.assign({}, p, { rot: norm(rot), flip, x: r2(mx + (t.dx || 0)), y: r2(my + (t.dy || 0)) });
+  }
+
+  Object.assign(BF, { transformed, orient, placedPoints, bounds, designBounds, pathD, snapTo, rotated, norm, overlapArea, overlaps, planPasses, feasibility });
 })();
