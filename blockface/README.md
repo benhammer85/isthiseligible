@@ -140,7 +140,7 @@ It checks:
 
 ```
 index.html            page and layout
-css/app.css           print-shop styles: paper, ink, three inks (phone first; three columns from 900 px)
+css/app.css           print-shop styles: paper, ink, three inks (always light, whatever the system theme; phone first; three columns from 900 px)
 js/data.js            generated pieces and letter templates
 js/geometry.js        piece transforms, overlaps, pass planning
 js/app.js             the editor
