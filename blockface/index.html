@@ -156,7 +156,7 @@
         <div class="row wrap">
           <label>Letters <select id="mk-style"></select></label>
           <label>Size <select id="mk-scale"><option value="1">TypeBook size</option><option value="2">Poster, 2×</option><option value="3">Poster, 3×</option></select></label>
-          <label>Layout <select id="mk-layout"><option value="lines">Lines, centred</option><option value="comp">Composition: big, tilted, overlapping</option></select></label>
+          <label>Layout <select id="mk-layout"><option value="lines">Lines, centred</option><option value="comp">Composition: big, tilted, overlapping</option><option value="poster">Single letter: the first letter alone, words in pencil</option></select></label>
           <button id="mk-again" hidden>New arrangement</button>
         </div>
         <h3>Colour</h3>
@@ -167,6 +167,7 @@
           <label class="switch" id="mk-echo-l"><input type="checkbox" id="mk-echo"> Echo the last line</label>
           <label id="mk-waves-l">Waves <select id="mk-waves"><option value="0">None</option><option value="1">One row under</option><option value="2">Two rows under</option></select></label>
           <label class="switch"><input type="checkbox" id="mk-joins"> Show where pieces meet</label>
+          <label>Pencil line <input id="mk-edition" placeholder="1/10" maxlength="12" style="width:6em" aria-label="Edition, written in pencil under the print"></label>
         </div>
         <h3>2. Pick a border</h3>
         <div class="row wrap">
@@ -184,6 +185,8 @@
         <h3>3. Check it, then follow the steps</h3>
         <div class="row wrap mk-tools">
           <button id="mk-surprise" class="primary" title="A new style, layout, inks and border for your words">Surprise me</button>
+          <button id="mk-today" title="The same idea all day, on your words">Today's idea</button>
+          <button id="mk-remix" title="Keep your words and layout, change two things">Remix</button>
           <button id="mk-back" aria-label="Back to the last design" disabled>← Back</button>
           <button id="mk-fwd" aria-label="Forward" disabled>→</button>
           <button id="mk-like" aria-pressed="false">♡ Like</button>
@@ -223,6 +226,12 @@
       <label class="filebtn">Import JSON<input type="file" id="im-json" accept=".json,application/json"></label>
     </div>
     <p class="note">Exports follow the preview: mirror and pass choice as set there. PNG is 300 dpi and prints at true size.</p>
+    <h3>Your kit</h3>
+    <div class="row wrap">
+      <label>Kits <select id="opt-kits"><option value="1">One kit</option><option value="2">Two kits</option></select></label>
+    </div>
+    <p class="note">Ink pads you own. Make and Surprise me only offer these.</p>
+    <div id="opt-inks" class="row wrap"></div>
     <h3>Grid</h3>
     <div class="row wrap">
       <label>Snap
@@ -298,6 +307,7 @@
     <button id="b-close">Done</button>
     <div id="b-progress"><div id="b-bar"></div></div>
     <span id="b-count"></span>
+    <button id="b-big" aria-pressed="false" title="Big type for stamping at the table: tap the picture to go on">Stamping mode</button>
   </div>
   <div id="b-stage">
     <canvas id="b-3d"></canvas>

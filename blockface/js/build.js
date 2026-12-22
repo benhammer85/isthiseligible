@@ -29,10 +29,19 @@
     const out = [{ kind: 'parts', items }];
     const done = []; const ink = []; const printed = [];
     const multiGroup = order.length > 1;
+    // every stamping (a group's pass), in group order; with named inks, all of one ink first,
+    // so the plate changes ink as few times as possible
+    const jobs = [];
     order.forEach(([g, list], gi) => {
       const passes = [...new Set(list.map((p) => (app.opts.passes ? p.pass : 1)))].sort();
       const label = labels[g] || (multiGroup ? (g ? `Part ${gi + 1}` : 'Loose pieces') : '');
-      passes.forEach((k, pi) => {
+      passes.forEach((k, pi) => jobs.push({ g, gi, list, k, pi, passes, label }));
+    });
+    const inkOf = (j) => { const n = [...new Set(j.list.filter((p) => (app.opts.passes ? p.pass : 1) === j.k).map((p) => p.ink || ''))]; return n.length === 1 ? n[0] : ''; };
+    const inkSeq = [...new Set(jobs.map(inkOf))];
+    if (inkSeq.length > 1 && !inkSeq.includes('')) jobs.sort((a, b) => inkSeq.indexOf(inkOf(a)) - inkSeq.indexOf(inkOf(b)));
+    jobs.forEach(({ list, k, pi, passes, label }) => {
+      {
         const inPass = list.filter((p) => (app.opts.passes ? p.pass : 1) === k).sort((a, b) => a.y - b.y || a.x - b.x);
         const onPlate = [];
         inPass.forEach((p) => {
@@ -42,9 +51,19 @@
         out.push({ kind: 'stamp', plate: onPlate.slice(), ink: ink.slice(), printed: printed.slice(), label, pass: k, passes: passes.length, last: pi === passes.length - 1, area: list, inkName: inkName(inPass) });
         for (const p of inPass) { ink.push({ pts: BF.placedPoints(p), col: colOf(p) }); printed.push(p); }
         done.push(...inPass);
-      });
+      }
     });
     out.push({ kind: 'done', ink: ink.slice(), printed: printed.slice() });
+    // flag where the ink changes, on the first piece of that stamping
+    let lastInk = null;
+    out.forEach((s, i) => {
+      if (s.kind !== 'stamp' || !s.inkName) return;
+      if (lastInk && s.inkName !== lastInk) {
+        let j = i - 1; while (j > 0 && out[j - 1].kind === 'piece') j--;
+        out[j].inkChange = { from: lastInk, to: s.inkName }; s.inkChange = out[j].inkChange;
+      }
+      lastInk = s.inkName;
+    });
     return out;
   }
 
@@ -53,6 +72,8 @@
     return { pts: BF.placedPoints(p), top: col, side: col, focus, drop: focus };
   }
 
+  const swatch = (name) => { const e = Object.values(app.INK_NAMES).find((v) => v[0].toLowerCase() === name); return `<i class="sw" style="background:${e ? e[1] : '#888'}"></i>`; };
+  const inkBanner = (c) => `<span class="ink-change">${swatch(c.to)} <b>Change ink:</b> wipe the plate clean of ${esc(c.from)}, then ink in ${esc(c.to)}.</span>`;
   function drawPlan(s, bounds) {
     const all = app.design.items;
     const plate = s.kind === 'piece' || s.kind === 'stamp' ? s.plate : s.kind === 'parts' ? [] : [];
@@ -89,11 +110,12 @@
       if (BF.norm(s.p.rot)) turns.push(`turned ${Math.round(BF.norm(s.p.rot) * 10) / 10}°`);
       if (s.p.flip) turns.push('flipped');
       callout.innerHTML = `<div class="bc">${partSVG(s.p)}<span class="qty">1×</span></div><div><strong>#${s.p.piece} ${esc(pc.name)}</strong><br><span class="note">${esc(pc.size)} mm${turns.length ? ' · ' + turns.join(', ') : ''}${s.passes > 1 ? ` · pass ${s.pass}` : ''}${s.label ? ' · ' + esc(s.label) : ''}</span></div>`;
-      msg.innerHTML = '';
+      msg.innerHTML = s.inkChange ? inkBanner(s.inkChange) : '';
+      if (s.inkChange && navigator.vibrate) navigator.vibrate(60);
       view.setScene({ blocks: s.plate.map((p) => block(p, p === s.p)), ink: s.ink }, bounds);
     } else if (s.kind === 'stamp') {
       callout.innerHTML = '';
-      msg.innerHTML = `<span>Ink the plate${s.inkName ? ' in ' + s.inkName : ''} and stamp ${s.label ? esc(s.label) : 'it'}${s.passes > 1 ? ` (pass ${s.pass} of ${s.passes})` : ''}.${s.last ? '' : ' Lift the pieces off for the next pass, lining up with the print.'}</span>`;
+      msg.innerHTML = `<span>${s.inkName ? swatch(s.inkName) + ' ' : ''}Ink the plate${s.inkName ? ' in ' + s.inkName : ''} and stamp ${s.label ? esc(s.label) : 'it'}${s.passes > 1 ? ` (pass ${s.pass} of ${s.passes})` : ''}.${s.last ? '' : ' Lift the pieces off for the next pass, lining up with the print.'}</span>`;
       view.setScene({ blocks: s.plate.map((p) => block(p, false)), ink: s.ink }, bounds);
     } else {
       callout.innerHTML = '';
@@ -108,13 +130,24 @@
     $('toast').classList.remove('on');
     $('build').hidden = false;
     setFlat(flat);
+    $('build').classList.toggle('stamping', big);
+    wake(true);
     show();
   }
   function go(d) {
     if (d > 0 && at === steps.length - 1) return close();
     at = Math.max(0, Math.min(steps.length - 1, at + d)); show();
   }
-  function close() { $('build').hidden = true; }
+  /* keep the screen on while you stamp */
+  let lock = null;
+  async function wake(on) {
+    try {
+      if (on && 'wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); }
+      if (!on && lock) { await lock.release(); lock = null; }
+    } catch (e) { lock = null; }
+  }
+  document.addEventListener('visibilitychange', () => { if (!$('build').hidden && document.visibilityState === 'visible') wake(true); });
+  function close() { $('build').hidden = true; wake(false); }
 
   $('btn-build').onclick = open;
   $('b-close').onclick = close;
@@ -127,6 +160,15 @@
   }
   $('b-view').onclick = () => { setFlat(!flat); show(); };
   $('b-sheet').onclick = () => BF.modular.exportSheet();
+  /* stamping mode: big type; tap the right of the picture for the next step, the left for back */
+  let big = (() => { try { return localStorage.getItem('bf.stamping') === '1'; } catch (e) { return false; } })();
+  const setBig = (on) => { big = on; $('build').classList.toggle('stamping', on); $('b-big').setAttribute('aria-pressed', String(on)); try { localStorage.setItem('bf.stamping', on ? '1' : '0'); } catch (e) { /* */ } };
+  $('b-big').onclick = () => setBig(!big);
+  setBig(big);
+  $('b-plan').addEventListener('click', (e) => {
+    const r = $('b-plan').getBoundingClientRect();
+    go(e.clientX - r.left < r.width * 0.3 ? -1 : 1);
+  });
   document.addEventListener('keydown', (e) => {
     if ($('build').hidden) return;
     if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); go(1); }

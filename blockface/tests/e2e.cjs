@@ -371,6 +371,36 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   await pg.evaluate(() => { BF.app.closeSheets(); localStorage.removeItem('bf.make'); localStorage.removeItem('bf.make.likes'); });
   const tidy = await pg.evaluate(() => { let n = 0; for (let i = 0; i < 15; i++) if (BF.sheet.borderOK(BF.sheet.randomBorder(Object.assign({}, BF.sheet.DEF, { fill: 'none' })))) n++; return n; });
   ok(tidy === 15, `random borders are tidy: no overlaps, even repeats, corners in scale (${tidy}/15)`);
+  // single letter, pencil line, today's idea, remix
+  await pg.evaluate(() => BF.make.open()); await pg.fill('#mk-text', 'Art'); await pg.selectOption('#mk-layout', 'poster'); await pg.check('#mk-none'); await pg.fill('#mk-edition', '3/20'); await pg.waitForTimeout(600);
+  ok(await pg.evaluate(() => BF.make.word.stamps.length) === 1, 'single letter layout sets just the first letter');
+  ok(/3\/20/.test(await pg.innerHTML('#mk-view')) && /Art/.test(await pg.innerHTML('#mk-view')), 'the pencil line shows the edition and title');
+  await pg.click('#mk-today'); await pg.waitForTimeout(500); const td = await pg.evaluate(() => JSON.stringify(BF.make.history.at(-1).st));
+  await pg.click('#mk-surprise'); await pg.waitForTimeout(400); await pg.click('#mk-today'); await pg.waitForTimeout(500);
+  ok(await pg.evaluate(() => JSON.stringify(BF.make.history.at(-1).st)) === td, "Today's idea is the same all day");
+  const hr = await pg.evaluate(() => BF.make.history.length); await pg.click('#mk-remix'); await pg.waitForTimeout(500);
+  ok(await pg.evaluate(() => BF.make.history.length) === hr + 1 && /Remix: /.test(await pg.textContent('#toast')), 'Remix changes two things and is remembered');
+  // two-tone steps: all of one ink first, one ink change, flagged
+  await pg.selectOption('#mk-layout', 'lines'); await pg.fill('#mk-text', 'TO'); await pg.selectOption('#mk-lines', 'two'); await pg.selectOption('#mk-ink', 'black'); await pg.selectOption('#mk-ink2', 'vermilion'); await pg.check('#mk-none'); await pg.fill('#mk-edition', ''); await pg.waitForTimeout(600);
+  await pg.click('#mk-go'); await pg.waitForTimeout(300);
+  const chg = await pg.evaluate(() => { const st = BF.build.steps.filter((s) => s.kind === 'stamp'); let n = 0; for (let i = 1; i < st.length; i++) if (st[i].inkName !== st[i - 1].inkName) n++; return [n, BF.build.steps.filter((s) => s.kind === 'piece' && s.inkChange).length]; });
+  ok(chg[0] === 1 && chg[1] === 1, `two inks are stamped in two runs, with one ink-change warning (${chg})`);
+  await pg.click('#b-big'); ok(await pg.evaluate(() => document.getElementById('build').classList.contains('stamping')), 'Stamping mode turns on big type');
+  const at0 = await pg.evaluate(() => BF.build.at); await pg.locator('#b-plan').click({ position: { x: 600, y: 400 } });
+  ok(await pg.evaluate(() => BF.build.at) === at0 + 1, 'tapping the picture goes to the next step');
+  await pg.click('#b-big'); await pg.click('#b-close'); await pg.evaluate(() => { BF.app.undo(); localStorage.removeItem('bf.stamping'); });
+  // your kit: two kits, owned inks
+  const k2 = await pg.evaluate(() => { const L = [1, 2].map((u) => ({ uid: u, piece: 15, x: u * 20, y: 0, rot: 0, flip: false })); const a = BF.planPasses(L).count; BF.kits = 2; const b = BF.planPasses(L).count; BF.kits = 1; return [a, b]; });
+  ok(k2[0] === 2 && k2[1] === 1, `with two kits a piece can be used twice in one pass (${k2})`);
+  await pg.evaluate(() => BF.app.closeSheets()); await pg.click('#btn-menu');
+  for (const k of ['coral', 'green', 'blue', 'navy', 'marigold']) await pg.locator(`#opt-inks input[value="${k}"]`).uncheck();
+  await pg.evaluate(() => { BF.app.closeSheets(); BF.make.open(); });
+  const offered = await pg.evaluate(() => [...document.querySelectorAll('#mk-ink option')].filter((o) => !/not in your/.test(o.textContent)).map((o) => o.value).sort().join());
+  ok(offered === 'black,vermilion', `Make offers only your ink pads (${offered})`);
+  await pg.click('#mk-surprise'); await pg.waitForTimeout(400);
+  ok(await pg.evaluate(() => { const s = BF.make.history.at(-1).st; return ['black', 'vermilion'].includes(s.ink) && ['black', 'vermilion'].includes(s.ink2); }), 'Surprise me uses only your inks');
+  await pg.evaluate(() => { BF.app.closeSheets(); const o = JSON.parse(localStorage.getItem('bf.opts')); o.myInks = null; localStorage.setItem('bf.opts', JSON.stringify(o)); localStorage.removeItem('bf.make'); });
+  await pg.click('#btn-menu'); for (const k of ['coral', 'green', 'blue', 'navy', 'marigold']) await pg.locator(`#opt-inks input[value="${k}"]`).check(); await pg.evaluate(() => BF.app.closeSheets());
   // pattern sheet: surprise and back
   await pg.evaluate(() => BF.sheet.open()); await pg.waitForTimeout(300);
   const f0 = await pg.evaluate(() => JSON.stringify(BF.sheet.opts));

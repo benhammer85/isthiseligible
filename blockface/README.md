@@ -16,13 +16,14 @@ It is plain HTML, CSS and JavaScript. There is no build step and no server.
 Press **Make** in the header. Type your words (Enter starts a new line), then pick:
 
 - a lettering style and size (1×, 2× or 3× poster letters);
-- a **layout**: *Lines, centred*, or *Composition*, where big letters are tilted and turned and overlap, with one smaller letter in a second ink (in the manner of wood-type posters). **New arrangement** deals a new one;
+- a **layout**: *Lines, centred*; *Single letter*, the first letter alone on plenty of paper with your words as the pencilled title; or *Composition*, where big letters are tilted and turned and overlap, with one smaller letter in a second ink (in the manner of wood-type posters). **New arrangement** deals a new one;
 - **colour**: an ink and a second ink from black, vermilion, coral, marigold, green, blue and navy, used as *all in the first ink*, *lines take turns*, *last line in the second ink*, or *two-tone letters* (each letter's pieces split between the two inks, the way you would stamp a T's stem in red and its bar in black);
 - **Echo the last line** repeats it close underneath in the other ink; **Waves** adds one or two rows of wave curves under the words, one half ring per stamping;
+- **Pencil line** (for example *3/20*) writes the edition under the print on the left and the title on the right, as printmakers do in pencil (shown in the preview, not stamped);
 - **Show where pieces meet** draws the hairline of paper left where pieces of one ink touch, as the real stamp prints;
 - one of six borders, or **Shuffle** for six new ones (random borders are checked before you see them: no two stampings overlap, the repeats sit evenly, and the corners are square-ish and in scale with the edge), or **No border**, and the border's ink.
 
-**Surprise me** deals a new style, layout, inks and border for your words. **← Back** and **→** step through what you have seen; **♡ Like** keeps a design in *Your likes* (in this browser), where a tap brings it back and × removes it.
+**Surprise me** deals a new style, layout, inks and border for your words. **Today's idea** is a surprise picked by the date, so it stays the same all day. **Remix** keeps your words and layout and changes two things (inks swapped, colours, letters, arrangement, border, waves or echo), and says which. **← Back** and **→** step through what you have seen; **♡ Like** keeps a design in *Your likes* (in this browser), where a tap brings it back and × removes it.
 
 The preview reads the right way round, and it shows the print size, the smallest paper it fits, and any characters the style lacks. **Show me the steps** puts the print on the board in stamping order: each letter first ("the H"), then the border ("border stamp 3 of 12", "corner 1 of 4", "ruled line, bar 5 of 22"). It then opens Build. A letter or motif that needs more than three passes is split into rounds ("the W, round 2"). Undo brings back what was on the board before. **Construction sheet** draws it on dot-grid paper three ways (the pieces as outlines, half stamped, the print) with every part drawn on its 10 mm cells underneath, as a 200 dpi PNG.
 
@@ -64,8 +65,10 @@ The preview reads the right way round, and it shows the print size, the smallest
   3. "Ink and stamp" steps at the end of each pass, where earlier passes show as ink on the paper.
   4. A finished print at the end.
 
-  The guide opens on the **plan**: dot-grid paper with every piece outlined in its ink, filling in with speckled ink as each stamping is printed; the plate's pieces show tinted, the new one outlined. **3D** switches to the 3D view (drag to orbit, pinch or scroll to zoom). **Sheet** makes the construction sheet for the board. Stamp steps name the ink.
-- **Menu.** Save designs in the browser, export at 1:1, import a design from JSON, or clear the board.
+  The guide opens on the **plan**: dot-grid paper with every piece outlined in its ink, filling in with speckled ink as each stamping is printed; the plate's pieces show tinted, the new one outlined. **3D** switches to the 3D view (drag to orbit, pinch or scroll to zoom). **Sheet** makes the construction sheet for the board. Stamp steps name the ink. Stampings are ordered so all of one ink is stamped before the next, and the step where the ink changes says so in a dark banner (and buzzes on a phone).
+
+  **Stamping mode** (top right) is for the table: big type and buttons, and a tap on the right of the picture goes to the next step, on the left back. While the guide is open the screen stays on (where the browser allows it).
+- **Menu.** *Your kit*: one kit or two (with two, a piece can appear twice in one pass, so letters need fewer passes), and the ink pads you own (Make and Surprise me offer only those). Save designs in the browser, export at 1:1, import a design from JSON, or clear the board.
   - **SVG:** sized in millimetres.
   - **PNG:** 300 dpi, with the resolution stored in the file, so it prints at true size.
   - **JSON:** the design file, which you can import again.

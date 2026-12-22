@@ -12,7 +12,8 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
   };
-  const opts = Object.assign({ unlimited: false, passes: false, snap: 5, mirror: true, pvPass: 0, ink: 'black' }, store.get('bf.opts', {}));
+  const opts = Object.assign({ unlimited: false, passes: false, snap: 5, mirror: true, pvPass: 0, ink: 'black', kits: 1, myInks: null }, store.get('bf.opts', {}));
+  BF.kits = opts.kits;
   let design = store.get('bf.current', null) || { name: '', items: [], refs: [], next: 1, nextGroup: 1 };
   design.refs = design.refs || []; design.nextGroup = design.nextGroup || 1;
   let sel = new Set();
@@ -51,8 +52,9 @@
         const seen = new Map();
         for (const p of list) {
           const k = p.piece + (opts.passes ? '/' + p.pass : '');
-          if (seen.has(k)) { bad.add(p.uid); bad.add(seen.get(k)); notes.push(`#${p.piece} used twice${opts.passes ? ' in pass ' + p.pass : ''}`); }
-          else seen.set(k, p.uid);
+          if (!seen.has(k)) seen.set(k, []);
+          const prev = seen.get(k); prev.push(p.uid);
+          if (prev.length > opts.kits) { for (const u of prev) bad.add(u); notes.push(`#${p.piece} used ${prev.length > 2 ? prev.length + ' times' : 'twice'}${opts.passes ? ' in pass ' + p.pass : ''}${opts.kits > 1 ? ` (you have ${opts.kits} kits)` : ''}`); }
         }
       }
     }
@@ -192,8 +194,10 @@
     const p = Object.assign({ uid: design.next++, piece: id, x: BF.snapTo(x, opts.snap), y: BF.snapTo(y, opts.snap), rot: 0, flip: false, pass: 1, group: 0 }, extra || {});
     if (!opts.unlimited && !extra) {
       // a piece already on the board can only go in again in another pass
-      const usedPasses = new Set(items().filter((q) => q.piece === id && (q.group || 0) === 0).map((q) => q.pass));
-      if (usedPasses.size) {
+      const inPass = new Map();
+      for (const q of items()) if (q.piece === id && (q.group || 0) === 0) inPass.set(q.pass, (inPass.get(q.pass) || 0) + 1);
+      const usedPasses = new Set([...inPass.entries()].filter(([, n]) => n >= opts.kits).map(([k]) => k));
+      if (usedPasses.has(1)) {
         if (!opts.passes) { toast(`Piece #${id} is already on the board. Turn on Unlimited, or Passes to reuse it in a later lift.`); return null; }
         let k = 1; while (usedPasses.has(k)) k++;
         if (k > 3) { toast(`Piece #${id} is already in all three passes`); return null; }
@@ -470,7 +474,7 @@
     if (t.unmatched && t.unmatched.length) return ['check', 'Check by hand'];
     if (f.kind === 'one') return ['one', 'One stamp'];
     if (f.kind === 'passes') return ['passes', `${f.passes} passes`];
-    return ['sets', `${f.passes} passes or 2 kits`];
+    return ['sets', opts.kits > 1 ? `${f.passes} passes` : `${f.passes} passes or 2 kits`];
   }
   function renderLetters() {
     const st = BF.STYLES.find((s) => s.id === curStyle) || BF.STYLES[0];
@@ -961,6 +965,16 @@
   bindOpt('pv-pass', 'pvPass', Number);
   bindOpt('pv-ink', 'ink', String);
   bindOpt('opt-snap', 'snap', Number);
+  /* your kit: how many kits, and which ink pads you own */
+  const ownedInks = () => (Array.isArray(opts.myInks) && opts.myInks.length ? opts.myInks.filter((k) => INK_NAMES[k]) : Object.keys(INK_NAMES));
+  $('opt-kits').value = String(opts.kits);
+  $('opt-kits').onchange = () => { opts.kits = BF.kits = +$('opt-kits').value; feasCache.clear(); persist(); changed(); if (!$('sheet-letters').hidden) renderLetters(); toast(opts.kits > 1 ? 'Two kits: a piece can be used twice in one pass' : 'One kit'); };
+  $('opt-inks').innerHTML = Object.entries(INK_NAMES).map(([k, v]) => `<label class="switch ink-chk"><input type="checkbox" value="${k}"${ownedInks().includes(k) ? ' checked' : ''}><i style="background:${v[1]}"></i>${v[0]}</label>`).join('');
+  $('opt-inks').addEventListener('change', () => {
+    const on = [...$('opt-inks').querySelectorAll('input:checked')].map((x) => x.value);
+    opts.myInks = on.length ? on : null; persist();
+    if (!on.length) toast('No inks ticked: all inks are offered');
+  });
 
   document.addEventListener('keydown', (e) => {
     if (e.target.matches('input,textarea,select') || !$('build').hidden || !$('pb').hidden) return;
@@ -993,7 +1007,7 @@
     analysis: () => analysis, changed, addPiece, rotateSel, flipSel, setPass, autoPasses, undo, fit, toast, previewSVG, validDesign,
     tplItems, tplByStyle,
     select(uids) { sel = new Set(uids); renderBoard(); renderStatus(); },
-    showExport, closeSheets, INKS, INK_NAMES, colorOf, inkOrder,
+    showExport, closeSheets, INKS, INK_NAMES, ownedInks: () => ownedInks(), colorOf, inkOrder,
     /* the motif for patterns: the selection, or everything on the board */
     motif() { const list = sel.size ? items().filter((p) => sel.has(p.uid)) : items().slice(); return list.map((p) => Object.assign({}, p)); },
     /* add pattern stampings: [{pieces:[...]}], each stamping its own group (per source group) */

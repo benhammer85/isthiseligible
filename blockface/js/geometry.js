@@ -111,17 +111,23 @@
      {passOf: Map uid->pass (1-based), count}. */
   function planPasses(list, ov) {
     ov = ov || overlaps(list);
+    // with more than one kit, each pass can hold that many copies of a piece
+    const kits = Math.max(1, BF.kits || 1);
     const adj = new Map(list.map((p) => [p.uid, new Set()]));
     for (const [a, b] of ov) { adj.get(a).add(b); adj.get(b).add(a); }
+    const same = new Map(list.map((p) => [p.uid, []]));
     for (let i = 0; i < list.length; i++)
       for (let j = i + 1; j < list.length; j++)
-        if (list[i].piece === list[j].piece) { adj.get(list[i].uid).add(list[j].uid); adj.get(list[j].uid).add(list[i].uid); }
-    const order = list.slice().sort((a, b) => adj.get(b.uid).size - adj.get(a.uid).size || a.y - b.y || a.x - b.x);
+        if (list[i].piece === list[j].piece) { same.get(list[i].uid).push(list[j].uid); same.get(list[j].uid).push(list[i].uid); }
+    const deg = (p) => adj.get(p.uid).size + same.get(p.uid).length / kits;
+    const order = list.slice().sort((a, b) => deg(b) - deg(a) || a.y - b.y || a.x - b.x);
     const passOf = new Map();
     let count = list.length ? 1 : 0;
     for (const p of order) {
       const used = new Set([...adj.get(p.uid)].map((u) => passOf.get(u)).filter(Boolean));
-      let k = 1; while (used.has(k)) k++;
+      const copies = new Map();
+      for (const u of same.get(p.uid)) { const k = passOf.get(u); if (k) copies.set(k, (copies.get(k) || 0) + 1); }
+      let k = 1; while (used.has(k) || (copies.get(k) || 0) >= kits) k++;
       passOf.set(p.uid, k); count = Math.max(count, k);
     }
     return { passOf, count };

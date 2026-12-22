@@ -126,6 +126,13 @@
     return { stamps, all, missing, bounds: all.length ? BF.designBounds(all) : null };
   }
 
+  /* ---------- single-letter poster: one letter alone on a lot of paper; the words go in the pencil line ---------- */
+  function poster(text, sid, k, o) {
+    const first = text.replace(/\s/g, '')[0] || '';
+    return typeset(first, sid, k, Object.assign({}, o, { lines: o.lines === 'two' ? 'two' : 'one', echo: false, waves: 0 }));
+  }
+  const build = () => (st.layout === 'comp' ? compose(st.text, st.style, st.scale, st) : st.layout === 'poster' ? poster(st.text, st.style, st.scale, st) : typeset(st.text, st.style, st.scale, st));
+
   /* ---------- composition: big letters, tilted and overlapping, one small one in a second ink ---------- */
   function compose(text, sid, k, o) {
     const { find, glyph } = glyphs(sid, k);
@@ -176,7 +183,7 @@
   }
   function frame(i) {
     if (st.noBorder || !word.all.length) {
-      const b = word.bounds || { x: 0, y: 0, w: 10, h: 10 }, m = 15;
+      const b = word.bounds || { x: 0, y: 0, w: 10, h: 10 }, m = st.layout === 'poster' ? Math.max(35, Math.round(Math.max(b.w, b.h) * 0.55)) : 15;
       const items = word.all.map((p) => Object.assign({}, p, { x: p.x - b.x + m, y: p.y - b.y + m }));
       return { W: b.w + 2 * m, H: b.h + 2 * m, stamps: [{ pieces: items, kind: 'design' }], shift: [b.x - m, b.y - m], notes: [] };
     }
@@ -187,6 +194,14 @@
   }
 
   /* ---------- UI ---------- */
+  /* the printmaker's pencil line under the print: edition on the left, title on the right (written, not stamped) */
+  function pencil(L) {
+    const ed = (st.edition || '').trim();
+    if (!ed && st.layout !== 'poster') return '';
+    const fs = Math.max(3.2, Math.min(7, L.W / 45)), y = L.H - fs * 0.9;
+    const title = st.text.replace(/\s+/g, ' ').trim();
+    return `<g font-family="Newsreader,Georgia,serif" font-style="italic" font-size="${fs}" fill="#6e695f" opacity=".85"><text x="${fs * 1.5}" y="${y}">${esc(ed)}</text><text x="${L.W - fs * 1.5}" y="${y}" text-anchor="end">${esc(title)}</text></g>`;
+  }
   function fits(W, H) {
     const p = PAPERS.find(([, a, b]) => (W <= a && H <= b) || (W <= b && H <= a));
     return p ? p[0] : null;
@@ -195,12 +210,15 @@
     st.text = $('mk-text').value; st.style = $('mk-style').value; st.scale = +$('mk-scale').value; st.noBorder = $('mk-none').checked;
     st.layout = $('mk-layout').value; st.ink = $('mk-ink').value; st.ink2 = $('mk-ink2').value; st.bink = $('mk-bink').value;
     st.lines = $('mk-lines').value; st.echo = $('mk-echo').checked; st.waves = +$('mk-waves').value; st.joins = $('mk-joins').checked;
+    st.edition = $('mk-edition').value;
     store.set('bf.make', st);
     const comp = st.layout === 'comp';
-    for (const id of ['mk-echo-l', 'mk-waves-l']) $(id).hidden = comp;
+    const poster = st.layout === 'poster';
+    for (const id of ['mk-echo-l', 'mk-waves-l']) $(id).hidden = comp || poster;
+
     $('mk-again').hidden = !comp;
     $('mk-ink2-l').firstChild.textContent = comp ? 'Small letter ' : 'Second ink ';
-    if (rebuild) { word = comp ? compose(st.text, st.style, st.scale, st) : typeset(st.text, st.style, st.scale, st); if (!st.noBorder && word.all.length) makeBorders(); }
+    if (rebuild) { word = build(); if (!st.noBorder && word.all.length) makeBorders(); }
     if (!word.all.length) {
       $('mk-borders').innerHTML = ''; $('mk-view').innerHTML = ''; $('mk-go').disabled = true;
       $('mk-info').textContent = 'Type some letters to start.';
@@ -215,22 +233,29 @@
     }
     const L = frame(chosen);
     $('mk-view').setAttribute('viewBox', `0 0 ${fmt(L.W)} ${fmt(L.H)}`);
-    $('mk-view').innerHTML = BF.sheet.sheetSVG(L, 'view', true, { joins: st.joins, grain: true }).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
+    $('mk-view').innerHTML = BF.sheet.sheetSVG(L, 'view', true, { joins: st.joins, grain: true }).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '') + pencil(L);
     const letters = word.stamps.filter((x) => x.kind === 'letter').length, waves = word.stamps.length - letters, border = L.stamps.filter((s) => s.kind !== 'design').length;
     const paper = fits(L.W, L.H);
     $('mk-info').innerHTML = `<strong>${fmt(L.W)} × ${fmt(L.H)} mm</strong>${paper ? `, fits on ${paper}` : ', bigger than A2: try fewer letters a line'}. ${letters} letter${letters === 1 ? '' : 's'}${waves ? `, ${waves} wave curves` : ''}${border ? ` and ${border} border stampings` : ''}.` +
       (word.missing.length ? ` <span class="warn-t">No ${esc(word.missing.join(' '))} in this style, so left out.</span>` : '');
     $('mk-go').disabled = false;
   }
+  // the ink menus offer the pads you own (plus any ink this design already uses)
+  function inkOptions() {
+    const own = app.ownedInks(), use = new Set(own.concat([st.ink, st.ink2, st.bink]));
+    const html = Object.entries(app.INK_NAMES).filter(([k]) => use.has(k)).map(([k, v]) => `<option value="${k}">${v[0]}${own.includes(k) ? '' : ' (not in your inks)'}</option>`).join('');
+    for (const id of ['mk-ink', 'mk-ink2', 'mk-bink']) $(id).innerHTML = html;
+  }
   function fill() {
+    inkOptions();
     $('mk-text').value = st.text; $('mk-style').value = st.style; $('mk-scale').value = String(st.scale); $('mk-none').checked = !!st.noBorder;
     $('mk-ink').value = st.ink; $('mk-ink2').value = st.ink2; $('mk-bink').value = st.bink; $('mk-layout').value = st.layout;
     $('mk-lines').value = st.lines; $('mk-echo').checked = !!st.echo; $('mk-waves').value = String(st.waves); $('mk-joins').checked = st.joins !== false;
+    $('mk-edition').value = st.edition || '';
   }
   function open() {
     $('mk-style').innerHTML = BF.STYLES.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
-    const inks = Object.entries(app.INK_NAMES).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('');
-    for (const id of ['mk-ink', 'mk-ink2', 'mk-bink']) $(id).innerHTML = inks;
+    inkOptions();
     fill();
     app.closeSheets(); $('sheet-make').hidden = false;
     chosen = 0; render(true); remember();
@@ -253,7 +278,7 @@
   }
   function restore(x) {
     st = Object.assign({}, x.st); fill();
-    word = st.layout === 'comp' ? compose(st.text, st.style, st.scale, st) : typeset(st.text, st.style, st.scale, st);
+    word = build();
     borders = x.borders.map((b) => Object.assign({}, b)); chosen = x.chosen;
     if (!st.noBorder && word.all.length && !borders.length) makeBorders();
     render(false); navState();
@@ -263,22 +288,56 @@
     const liked = likes().some((l) => key(l.snap) === key(snap()));
     $('mk-like').setAttribute('aria-pressed', String(liked)); $('mk-like').textContent = liked ? '♥ Liked' : '♡ Like';
   }
-  function surprise() {
-    const text = st.text.trim() ? st.text : pick(WORDS).replace(/\\n/g, '\n');
-    const [a, b] = pick(PALETTES);
+  function palettes() {
+    const own = app.ownedInks();
+    const ok = PALETTES.filter(([a, b]) => own.includes(a) && own.includes(b));
+    if (ok.length) return ok;
+    const pairs = [];
+    for (const a of own) for (const b of own) if (a !== b) pairs.push([a, b]);
+    return pairs.length ? pairs : [[own[0], own[0]]];
+  }
+  function surprise(rng) {
+    const R = rng || Math.random, pk = (a) => a[Math.floor(R() * a.length)];
+    const text = st.text.trim() ? st.text : pk(WORDS).replace(/\\n/g, '\n');
+    const [a, b] = pk(palettes());
     const n = text.replace(/\s/g, '').length;
-    const comp = n >= 2 && n <= 8 && Math.random() < 0.3;
+    const u = R();
+    const layout = n >= 2 && n <= 8 && u < 0.25 ? 'comp' : n >= 2 && u < 0.4 ? 'poster' : 'lines';
     Object.assign(st, {
-      text, style: pick(BF.STYLES).id, layout: comp ? 'comp' : 'lines',
+      text, style: pk(BF.STYLES).id, layout,
       scale: 1, // the TypeBook letters print cleanest; poster sizes stay a choice
-      ink: a, ink2: b, bink: pick([a, b, 'black']),
-      lines: pick(['one', 'one', 'alt', 'last', 'two']), echo: !comp && Math.random() < 0.2,
-      waves: !comp && Math.random() < 0.25 ? pick([1, 2]) : 0, noBorder: Math.random() < 0.4,
-      seed: 1 + Math.floor(Math.random() * 999),
+      ink: a, ink2: b, bink: pk([a, b, a]),
+      lines: a === b ? 'one' : pk(['one', 'one', 'alt', 'last', 'two']), echo: layout === 'lines' && R() < 0.2,
+      waves: layout === 'lines' && R() < 0.25 ? pk([1, 2]) : 0, noBorder: layout === 'poster' || R() < 0.4,
+      seed: 1 + Math.floor(R() * 999),
     });
+    fill(); render(true);
+    if (!st.noBorder) { chosen = Math.floor(R() * borders.length); render(false); }
+    remember();
+  }
+  /* today's idea: the same surprise all day (from the date), on your words */
+  function today() {
+    const d = new Date(), seed = d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate();
+    surprise(rand(seed));
+    app.toast(`Today's idea, ${d.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`);
+  }
+  /* remix: keep the words and the layout, change two things */
+  function remix() {
+    const moves = [
+      () => { [st.ink, st.ink2] = [st.ink2, st.ink]; return 'inks swapped'; },
+      () => { const o = ['one', 'alt', 'last', 'two'].filter((x) => x !== st.lines); st.lines = pick(o); return 'colours'; },
+      () => { const o = BF.STYLES.map((x) => x.id).filter((x) => x !== st.style); st.style = pick(o); return 'letters'; },
+      () => { st.seed = 1 + Math.floor(Math.random() * 999); return 'arrangement'; },
+      () => { const [a, b] = pick(palettes()); st.ink = a; st.ink2 = b; return 'new inks'; },
+      () => { st.noBorder = !st.noBorder; return st.noBorder ? 'no border' : 'a border'; },
+    ];
+    if (st.layout === 'lines') moves.push(() => { st.waves = st.waves ? 0 : 1; return st.waves ? 'waves' : 'no waves'; }, () => { st.echo = !st.echo; return st.echo ? 'echo' : 'no echo'; });
+    const picked = []; const pool = moves.slice();
+    while (picked.length < 2 && pool.length) picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]());
     fill(); render(true);
     if (!st.noBorder) { chosen = Math.floor(Math.random() * borders.length); render(false); }
     remember();
+    app.toast('Remix: ' + picked.join(', '));
   }
   const likes = () => store.get('bf.make.likes', []);
   function toggleLike() {
@@ -322,7 +381,10 @@
   $('mk-text').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => { chosen = Math.min(chosen, 5); render(true); remember(); }, 350); });
   for (const id of ['mk-style', 'mk-scale', 'mk-ink', 'mk-ink2', 'mk-bink', 'mk-none', 'mk-layout', 'mk-lines', 'mk-echo', 'mk-waves', 'mk-joins']) $(id).onchange = () => { render(true); remember(); };
   $('mk-again').onclick = () => { st.seed = (st.seed || 1) + 1; render(true); remember(); };
-  $('mk-surprise').onclick = surprise;
+  $('mk-surprise').onclick = () => surprise();
+  $('mk-today').onclick = today;
+  $('mk-remix').onclick = remix;
+  $('mk-edition').addEventListener('input', () => render(false));
   $('mk-back').onclick = () => { if (hi > 0) restore(hist[--hi]); };
   $('mk-fwd').onclick = () => { if (hi < hist.length - 1) restore(hist[++hi]); };
   $('mk-like').onclick = toggleLike;
@@ -336,5 +398,5 @@
   $('mk-borders').addEventListener('click', (e) => { const b = e.target.closest('[data-b]'); if (b) { chosen = +b.dataset.b; render(false); remember(); } });
   $('mk-go').onclick = go;
   $('btn-make').onclick = open;
-  BF.make = { open, typeset, compose, go, surprise, toggleLike, back: () => $('mk-back').click(), get history() { return hist; }, get word() { return word; }, get chosen() { return chosen; } };
+  BF.make = { open, typeset, compose, poster, go, surprise, today, remix, toggleLike, back: () => $('mk-back').click(), get history() { return hist; }, get word() { return word; }, get chosen() { return chosen; } };
 })();
