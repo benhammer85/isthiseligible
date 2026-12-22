@@ -36,6 +36,10 @@
 
   /* stampings in the order the build guide uses: by group, then pass */
   function stampings(items) {
+    if (app.opts.method === 'piece') {
+      const seq = [...new Set(items.map((p) => p.ink || ''))];
+      return items.slice().sort((a, b) => seq.indexOf(a.ink || '') - seq.indexOf(b.ink || '') || (a.group || 0) - (b.group || 0) || a.y - b.y || a.x - b.x).map((p) => [p]);
+    }
     const m = new Map();
     for (const p of items) { const k = (p.group || 0) + '/' + p.pass; if (!m.has(k)) m.set(k, []); m.get(k).push(p); }
     return [...m.entries()].sort((a, b) => { const [ga, pa] = a[0].split('/').map(Number), [gb, pb] = b[0].split('/').map(Number); return (ga === 0) - (gb === 0) || ga - gb || pa - pb; }).map((e) => e[1]);
@@ -88,10 +92,10 @@
       `<defs>${grain(id + 'g')}${dots(id + 'd', pad, pad)}</defs>` +
       `<rect width="${fmt(W)}" height="${fmt(H)}" fill="#fbfaf6"/><rect width="${fmt(W)}" height="${fmt(H)}" fill="url(#${id}d)"/>` +
       `<text x="${pad}" y="${pad + 4}" font-size="7" font-weight="800" letter-spacing=".6" ${font} fill="#1d1c19">${(title || 'Modularity').replace(/[<&>]/g, '').toUpperCase()}</text>` +
-      `<text x="${fmt(W - pad)}" y="${pad + 4}" text-anchor="end" font-size="2.8" font-style="italic" font-family="Newsreader,Georgia,serif" fill="#6e695f">${Math.round(b.w)} × ${Math.round(b.h)} mm · ${items.length} pieces · ${order.length} stampings · 10 mm grid</text>` +
+      `<text x="${fmt(W - pad)}" y="${pad + 4}" text-anchor="end" font-size="2.8" font-style="italic" font-family="Newsreader,Georgia,serif" fill="#6e695f">${Math.round(b.w)} × ${Math.round(b.h)} mm · ${items.length} pieces · ${order.length} ${app.opts.method === 'piece' ? 'presses' : 'stampings'} · 10 mm grid</text>` +
       panels + (row || true ? cap(0, 'The pieces') + cap(1, `Half stamped (${Math.ceil(order.length / 2)} of ${order.length})`) + cap(2, 'The print') : '') +
       `<text x="${pad}" y="${fmt(pad + 14 + H0 + 12)}" font-size="3.2" font-weight="700" ${font} fill="#1d1c19">Parts</text>` + parts +
-      `<text x="${fmt(W / 2)}" y="${fmt(H - 6)}" text-anchor="middle" font-size="2.4" ${font} fill="#8a8378">BlockFace · made of 10 mm modules · drawn as built</text></svg>`;
+      `<text x="${fmt(W / 2)}" y="${fmt(H - 6)}" text-anchor="middle" font-size="2.4" ${font} fill="#8a8378">BlockFace · made of 10 mm modules · drawn ${app.opts.method === 'piece' ? 'as printed' : 'as built'}</text></svg>`;
     return { W, H, svg };
   }
 

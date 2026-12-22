@@ -5,6 +5,8 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1366, height: 800 } });
+  // most checks below are for the whole-block method; piece by piece is checked near the end
+  await ctx.addInitScript(() => { if (!localStorage.getItem('bf.opts')) localStorage.setItem('bf.opts', JSON.stringify({ method: 'block', mirror: true })); });
   const pg = await ctx.newPage();
   const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
   await pg.goto(url); await pg.waitForTimeout(300);
@@ -401,6 +403,19 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   ok(await pg.evaluate(() => { const s = BF.make.history.at(-1).st; return ['black', 'vermilion'].includes(s.ink) && ['black', 'vermilion'].includes(s.ink2); }), 'Surprise me uses only your inks');
   await pg.evaluate(() => { BF.app.closeSheets(); const o = JSON.parse(localStorage.getItem('bf.opts')); o.myInks = null; localStorage.setItem('bf.opts', JSON.stringify(o)); localStorage.removeItem('bf.make'); });
   await pg.click('#btn-menu'); for (const k of ['coral', 'green', 'blue', 'navy', 'marigold']) await pg.locator(`#opt-inks input[value="${k}"]`).check(); await pg.evaluate(() => BF.app.closeSheets());
+  // piece by piece: no mirror, reuse is fine, one press per step
+  await pg.evaluate(() => { BF.app.closeSheets(); BF.app.load({ items: [] }); });
+  await pg.click('#btn-menu'); await pg.selectOption('#opt-method', 'piece'); await pg.evaluate(() => BF.app.closeSheets());
+  ok(await pg.evaluate(() => BF.app.opts.mirror === false && BF.app.opts.method === 'piece'), 'piece by piece turns the mirror off');
+  await pg.evaluate(() => BF.app.load({ items: [{ piece: 15, x: 0, y: 0 }, { piece: 15, x: 5, y: 0 }, { piece: 8, x: 30, y: 0 }] }));
+  ok(await pg.evaluate(() => BF.app.analysis().ok), 'piece by piece: reusing and overlapping pieces is fine');
+  await pg.click('#btn-build');
+  const pss = await pg.evaluate(() => BF.build.steps.map((s) => s.kind).join());
+  ok(pss === 'parts,press,press,press,done', `piece by piece: one press per step (${pss})`);
+  ok(/Ink #15/.test(await pg.textContent('#b-msg')) || (await pg.evaluate(() => { BF.build.go(1); return /Ink #/.test(document.getElementById('b-msg').textContent); })), 'press steps say ink this piece and press it');
+  await pg.click('#b-close');
+  await pg.click('#btn-menu'); await pg.selectOption('#opt-method', 'block'); await pg.evaluate(() => { BF.app.closeSheets(); BF.app.load({ items: [] }); });
+  ok(await pg.evaluate(() => BF.app.opts.mirror === true), 'whole block turns the mirror back on');
   // pattern sheet: surprise and back
   await pg.evaluate(() => BF.sheet.open()); await pg.waitForTimeout(300);
   const f0 = await pg.evaluate(() => JSON.stringify(BF.sheet.opts));
@@ -414,6 +429,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
 
   // --- phone
   const ph = await b.newContext(devices['iPhone 13']);
+  await ph.addInitScript(() => { if (!localStorage.getItem('bf.opts')) localStorage.setItem('bf.opts', JSON.stringify({ method: 'block', mirror: true })); });
   const pp = await ph.newPage(); const perrs = []; pp.on('pageerror', (e) => perrs.push(e.message));
   await pp.goto(url); await pp.waitForTimeout(300);
   await pp.evaluate(() => BF.app.load({ items: [] }));

@@ -31,6 +31,7 @@
     const multiGroup = order.length > 1;
     // every stamping (a group's pass), in group order; with named inks, all of one ink first,
     // so the plate changes ink as few times as possible
+    if (app.opts.method === 'piece') return pressPlan(order, labels, multiGroup, out);
     const jobs = [];
     order.forEach(([g, list], gi) => {
       const passes = [...new Set(list.map((p) => (app.opts.passes ? p.pass : 1)))].sort();
@@ -67,6 +68,29 @@
     return out;
   }
 
+  /* piece by piece: every step is one press of one piece, all of one ink before the next */
+  function pressPlan(order, labels, multiGroup, out) {
+    const ink = [], printed = [];
+    const presses = [];
+    order.forEach(([g, list], gi) => {
+      const label = labels[g] || (multiGroup ? (g ? `Part ${gi + 1}` : 'Loose pieces') : '');
+      list.slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach((p) => presses.push({ p, label, list }));
+    });
+    const inkSeq = [...new Set(presses.map((x) => x.p.ink || ''))];
+    if (inkSeq.length > 1) presses.sort((a, b) => inkSeq.indexOf(a.p.ink || '') - inkSeq.indexOf(b.p.ink || ''));
+    let last = null;
+    presses.forEach(({ p, label, list }, i) => {
+      const name = p.ink && app.INK_NAMES[p.ink] ? app.INK_NAMES[p.ink][0].toLowerCase() : '';
+      const step = { kind: 'press', p, plate: [p], ink: ink.slice(), printed: printed.slice(), label, area: list, inkName: name, first: i === 0 || (presses[i - 1].label !== label) };
+      if (last !== null && name && name !== last) step.inkChange = { from: last, to: name };
+      if (name) last = name;
+      out.push(step);
+      ink.push({ pts: BF.placedPoints(p), col: colOf(p) }); printed.push(p);
+    });
+    out.push({ kind: 'done', ink: ink.slice(), printed: printed.slice() });
+    return out;
+  }
+
   function block(p, focus) {
     const col = colOf(p);
     return { pts: BF.placedPoints(p), top: col, side: col, focus, drop: focus };
@@ -76,8 +100,8 @@
   const inkBanner = (c) => `<span class="ink-change">${swatch(c.to)} <b>Change ink:</b> wipe the plate clean of ${esc(c.from)}, then ink in ${esc(c.to)}.</span>`;
   function drawPlan(s, bounds) {
     const all = app.design.items;
-    const plate = s.kind === 'piece' || s.kind === 'stamp' ? s.plate : s.kind === 'parts' ? [] : [];
-    $('b-plan').innerHTML = BF.modular.planSVG({ bounds: { x: bounds.x - 6, y: bounds.y - 6, w: bounds.w + 12, h: bounds.h + 12 }, outline: s.kind === 'done' ? [] : all, printed: s.printed || [], plate, focus: s.kind === 'piece' ? s.p : null });
+    const plate = s.kind === 'piece' || s.kind === 'stamp' || s.kind === 'press' ? s.plate : [];
+    $('b-plan').innerHTML = BF.modular.planSVG({ bounds: { x: bounds.x - 6, y: bounds.y - 6, w: bounds.w + 12, h: bounds.h + 12 }, outline: s.kind === 'done' ? [] : all, printed: s.printed || [], plate, focus: s.kind === 'piece' || s.kind === 'press' ? s.p : null });
   }
   function show() {
     const s = steps[at];
@@ -100,17 +124,18 @@
     const callout = $('b-callout'), msg = $('b-msg');
     if (s.kind === 'parts') {
       const counts = new Map();
-      for (const p of s.items) { const k = p.piece + '/' + p.rot + '/' + p.flip + '/' + p.pass; counts.set(k, Object.assign({ n: (counts.get(k)?.n || 0) + 1 }, p)); }
-      callout.innerHTML = `<div><strong>You need</strong><div class="parts">${[...counts.values()].map((p) => `<div class="bc">${partSVG(p)}<span class="qty">${p.n}×</span>#${p.piece}</div>`).join('')}</div></div>`;
-      msg.innerHTML = `<span>${s.items.length} pieces. Press Next to start.</span>`;
+      for (const p of s.items) { const k = app.opts.method === 'piece' ? String(p.piece) : p.piece + '/' + p.rot + '/' + p.flip + '/' + p.pass; counts.set(k, Object.assign({ n: (counts.get(k)?.n || 0) + 1 }, p)); }
+      callout.innerHTML = `<div><strong>${app.opts.method === 'piece' ? 'Pieces and how many presses' : 'You need'}</strong><div class="parts">${[...counts.values()].map((p) => `<div class="bc">${partSVG(p)}<span class="qty">${p.n}×</span>#${p.piece}</div>`).join('')}</div></div>`;
+      msg.innerHTML = `<span>${s.items.length} ${app.opts.method === 'piece' ? 'presses' : 'pieces'}. Press Next to start.</span>`;
       view.setScene({ blocks: s.items.map((p) => block(p, false)), ink: [] }, bounds);
-    } else if (s.kind === 'piece') {
+    } else if (s.kind === 'piece' || s.kind === 'press') {
       const pc = BF.pieceById[s.p.piece];
       const turns = [];
       if (BF.norm(s.p.rot)) turns.push(`turned ${Math.round(BF.norm(s.p.rot) * 10) / 10}°`);
       if (s.p.flip) turns.push('flipped');
       callout.innerHTML = `<div class="bc">${partSVG(s.p)}<span class="qty">1×</span></div><div><strong>#${s.p.piece} ${esc(pc.name)}</strong><br><span class="note">${esc(pc.size)} mm${turns.length ? ' · ' + turns.join(', ') : ''}${s.passes > 1 ? ` · pass ${s.pass}` : ''}${s.label ? ' · ' + esc(s.label) : ''}</span></div>`;
-      msg.innerHTML = s.inkChange ? inkBanner(s.inkChange) : '';
+      const pressMsg = s.kind === 'press' ? `<span>${s.inkName ? swatch(s.inkName) + ' ' : ''}Ink #${s.p.piece}${s.inkName ? ' in ' + s.inkName : ''} and press it on the outline.</span>` : '';
+      msg.innerHTML = s.inkChange ? inkBanner(s.inkChange) : pressMsg;
       if (s.inkChange && navigator.vibrate) navigator.vibrate(60);
       view.setScene({ blocks: s.plate.map((p) => block(p, p === s.p)), ink: s.ink }, bounds);
     } else if (s.kind === 'stamp') {

@@ -13,6 +13,9 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
   };
   const opts = Object.assign({ unlimited: false, passes: false, snap: 5, mirror: true, pvPass: 0, ink: 'black', kits: 1, myInks: null }, store.get('bf.opts', {}));
+  // how you stamp: 'piece' (each piece inked and pressed by hand, so the paper shows the board as laid out)
+  // or 'block' (pieces set on one block and pressed together: a print is the mirror of the plate)
+  if (!opts.method) { opts.method = 'piece'; opts.mirror = false; }
   BF.kits = opts.kits;
   let design = store.get('bf.current', null) || { name: '', items: [], refs: [], next: 1, nextGroup: 1 };
   design.refs = design.refs || []; design.nextGroup = design.nextGroup || 1;
@@ -41,6 +44,8 @@
     const groups = new Map();
     for (const p of items()) { const g = p.group || 0; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
     let overlapsAcross = 0;
+    // piece by piece, every press is on its own: reuse and overlap are both fine
+    if (opts.method === 'piece') { analysis = { bad, msg: '', ok: true }; return; }
     for (const list of groups.values()) {
       for (const [a, b] of BF.overlaps(list)) {
         const A = byUid(a), B = byUid(b);
@@ -192,7 +197,7 @@
   function addPiece(id, x, y, extra) {
     const pc = BF.pieceById[id];
     const p = Object.assign({ uid: design.next++, piece: id, x: BF.snapTo(x, opts.snap), y: BF.snapTo(y, opts.snap), rot: 0, flip: false, pass: 1, group: 0 }, extra || {});
-    if (!opts.unlimited && !extra) {
+    if (!opts.unlimited && opts.method !== 'piece' && !extra) {
       // a piece already on the board can only go in again in another pass
       const inPass = new Map();
       for (const q of items()) if (q.piece === id && (q.group || 0) === 0) inPass.set(q.pass, (inPass.get(q.pass) || 0) + 1);
@@ -472,6 +477,7 @@
   function tagFor(t) {
     const f = tplFeas(t);
     if (t.unmatched && t.unmatched.length) return ['check', 'Check by hand'];
+    if (opts.method === 'piece') { const n = (t.pieces || []).length; return ['one', `${n} press${n === 1 ? '' : 'es'}`]; }
     if (f.kind === 'one') return ['one', 'One stamp'];
     if (f.kind === 'passes') return ['passes', `${f.passes} passes`];
     return ['sets', opts.kits > 1 ? `${f.passes} passes` : `${f.passes} passes or 2 kits`];
@@ -968,6 +974,13 @@
   /* your kit: how many kits, and which ink pads you own */
   const ownedInks = () => (Array.isArray(opts.myInks) && opts.myInks.length ? opts.myInks.filter((k) => INK_NAMES[k]) : Object.keys(INK_NAMES));
   $('opt-kits').value = String(opts.kits);
+  const showMethod = () => { $('opt-method').value = opts.method; $('opt-kits').closest('label').hidden = opts.method === 'piece'; $('opt-mirror').checked = opts.mirror; };
+  showMethod();
+  $('opt-method').onchange = () => {
+    opts.method = $('opt-method').value; opts.mirror = opts.method === 'block';
+    showMethod(); persist(); changed(); if (!$('sheet-letters').hidden) renderLetters();
+    toast(opts.method === 'piece' ? 'Piece by piece: the proof shows the paper as you lay it out' : 'Whole block: the proof is mirrored, as the block prints');
+  };
   $('opt-kits').onchange = () => { opts.kits = BF.kits = +$('opt-kits').value; feasCache.clear(); persist(); changed(); if (!$('sheet-letters').hidden) renderLetters(); toast(opts.kits > 1 ? 'Two kits: a piece can be used twice in one pass' : 'One kit'); };
   $('opt-inks').innerHTML = Object.entries(INK_NAMES).map(([k, v]) => `<label class="switch ink-chk"><input type="checkbox" value="${k}"${ownedInks().includes(k) ? ' checked' : ''}><i style="background:${v[1]}"></i>${v[0]}</label>`).join('');
   $('opt-inks').addEventListener('change', () => {
