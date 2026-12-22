@@ -15,10 +15,16 @@ It is plain HTML, CSS and JavaScript. There is no build step and no server.
 
 Press **Make** in the header. Type your words (Enter starts a new line), then pick:
 
-- a lettering style, size (1×, 2× or 3× poster letters) and ink;
-- one of six borders, or **Shuffle** for six new ones, or **No border**.
+- a lettering style and size (1×, 2× or 3× poster letters);
+- a **layout**: *Lines, centred*, or *Composition*, where big letters are tilted and turned and overlap, with one smaller letter in a second ink (in the manner of wood-type posters). **New arrangement** deals a new one;
+- **colour**: an ink and a second ink from black, vermilion, coral, marigold, green, blue and navy, used as *all in the first ink*, *lines take turns*, *last line in the second ink*, or *two-tone letters* (each letter's pieces split between the two inks, the way you would stamp a T's stem in red and its bar in black);
+- **Echo the last line** repeats it close underneath in the other ink; **Waves** adds one or two rows of wave curves under the words, one half ring per stamping;
+- **Show where pieces meet** draws the hairline of paper left where pieces of one ink touch, as the real stamp prints;
+- one of six borders, or **Shuffle** for six new ones, or **No border**, and the border's ink.
 
-The preview reads the right way round, and it shows the print size, the smallest paper it fits, and any characters the style lacks. **Show me the steps** puts the print on the board in stamping order: each letter first ("the H"), then the border ("border stamp 3 of 12", "corner 1 of 4", "ruled line, bar 5 of 22"). It then opens Build. A letter or motif that needs more than three passes is split into rounds ("the W, round 2"). Undo brings back what was on the board before.
+**Surprise me** deals a new style, layout, inks and border for your words. **← Back** and **→** step through what you have seen; **♡ Like** keeps a design in *Your likes* (in this browser), where a tap brings it back and × removes it.
+
+The preview reads the right way round, and it shows the print size, the smallest paper it fits, and any characters the style lacks. **Show me the steps** puts the print on the board in stamping order: each letter first ("the H"), then the border ("border stamp 3 of 12", "corner 1 of 4", "ruled line, bar 5 of 22"). It then opens Build. A letter or motif that needs more than three passes is split into rounds ("the W, round 2"). Undo brings back what was on the board before. **Construction sheet** draws it on dot-grid paper three ways (the pieces as outlines, half stamped, the print) with every part drawn on its 10 mm cells underneath, as a 200 dpi PNG.
 
 ## Using it
 
@@ -37,18 +43,17 @@ The preview reads the right way round, and it shows the print size, the smallest
 
 - **One of each.** Each of the 24 pieces is a different shape, so a piece that is on the board turns grey in the tray. Turn on **Unlimited** for sketching. With **Passes** on, adding a piece that is already in use puts the copy in the next pass, because you can lift and reuse it.
 - **Overlaps.** Overlapping pieces, or the same piece used twice, are outlined and named in a warning. If the overlapping pieces are in different passes, the warning turns into a note that the design is fine to stamp. **Auto passes** splits a design into as few passes as possible.
-- **Printed result.** This is a proof of the print, with a faint rubber-stamp ink texture on screen (exports stay crisp). *Black ink* prints everything in black; *Ink per pass* prints each pass in its own ink (vermilion, blue, marigold) with overprinting where passes cross. The line under it gives the size and piece count, like the pencil note on a proof. It is mirrored by default, because a stamp prints the mirror image of its plate. You can show one pass at a time.
-- **Library** (top bar) has six tabs:
+- **Printed result.** This is a proof of the print, with a faint rubber-stamp ink texture on screen (exports stay crisp). *Black ink* prints everything in black; *Print inks* prints each piece in its ink: the ink Make gave it, or else its pass's ink (vermilion, blue, marigold) with overprinting where passes cross. The line under it gives the size and piece count, like the pencil note on a proof. It is mirrored by default, because a stamp prints the mirror image of its plate. You can show one pass at a time.
+- **Library** (top bar) has five tabs:
   - **Letters:** all six TypeBook styles (Standard, Grotesque, Slab, Curved, Bauhaus, Lowercase), switched with the style tabs. **Size → Poster 2× or 3×** builds the letter two or three times as big: the letter is scaled, laid on the 10 mm grid, and each stroke filled with the longest straight bars that fit (#8, #1, #18, #15). Expect a blocky, poster-style letter that needs many stampings.
   - **Wavy:** forms made by rule from the round pieces. Half rings join end to end into one unbroken wave (#9 for small, a wave every 20 mm; #12 for large, every 30 mm). There is a wavy O and C with 1, 3 or 5 waves, a groovy S, an upright wavy line, rings, wave, zigzag and arcade borders, a sunburst, a daisy, a quatrefoil and a star burst.
   - **Repeat:** a quick repeat of a motif on the board (the full version is the pattern sheet below): whatever is selected on the board, or the whole board. Layouts are a row, a column, a grid, a ring, or a frame (copies running round the four sides, turned to face out). Each copy can be the same, turn 90°, go upside down every other time, mirror every other time, or (in a grid) shift every other row by half, like brickwork. *Two inks* alternates copies between pass 1 and pass 2 for a two-colour print. Each copy is its own group, so a pattern only ever needs the pieces of one motif. **Pattern** on the selection bar opens this tab.
-  - **Shapes:** ready-made icons (heart, smiley, star, sun, tree, fish, ghost and more, as 10 mm pixel art), arrows and punctuation sized to match the 60 mm Slab letters.
-  - **Emoji & text:** type any emoji, letter or symbol, choose a height, and the app fills its silhouette with pieces. *Dark parts* uses only the dark areas of a colour emoji. *One kit only* stops it reusing pieces in later passes.
+  - **Shapes:** a few icons that the pieces make cleanly (moon, ring, tick, plus), three arrows, and punctuation sized to match the 60 mm Slab letters.
   - **Draw:** paint squares on a 10 mm grid and tap *Suggest pieces*.
 
-  Shapes, emoji and drawings are all filled by the same engine (`js/solver.js`). It tries every piece in every orientation on the 5 mm grid, and keeps adding the piece that covers the most of what is left without spilling outside. It tries a few weightings and keeps the fill with good coverage and the fewest passes. The percentage shown is how much of the shape the pieces cover.
+  Shapes and drawings are both filled by the same engine (`js/solver.js`). It tries every piece in every orientation on the 5 mm grid, and keeps adding the piece that covers the most of what is left without spilling outside. It tries a few weightings and keeps the fill with good coverage and the fewest passes. The percentage shown is how much of the shape the pieces cover.
 - **Letters.** These are the 216 letters and numbers from the TypeBook, in six styles. Tap letters one after another to spell a word: each one lands 10 mm to the right of the last. When a letter needs more than three passes, it is split into rounds of up to three passes, each its own group. Every letter remembers its group, so reusing a piece in a different letter is not flagged, because you stamp one letter at a time. The label under each letter says *One stamp*, *2 passes* or *3 passes*. *N passes or 2 kits* means it needs more than three passes with one kit.
-- **Patterns** (top bar) opens the pattern sheet: a whole sheet of paper (A6 to A3, Letter or a 200 mm square, either way round) filled and framed, shown as it will print.
+- **Patterns** (top bar) opens the pattern sheet: a whole sheet of paper (A6 to A3, Letter or a 200 mm square, either way round) filled and framed, shown as it will print. **Surprise me** deals a new motif, repeat, inks and border (it retries until the sheet is well filled); **← Back** steps back through earlier sheets.
   - **Fill:** a motif (from the board, a wavy form, an icon or a single piece) repeated as a straight grid, brick, half-drop, mirrored four ways, pinwheel, random turns (Truchet-style tiles; *Shuffle* picks another layout) or a mandala. Inks can alternate by row, column or checkerboard.
   - **Border:** round the paper, or round whatever is on the board. **Shuffle border** picks a random edge motif, turn, spacing, corners, ruled lines and ink, keeping only borders that fit. An edge motif (turned to suit) runs along all four sides facing out, spaced evenly to fit, optionally mirrored at the middle so each side is symmetrical. A separate corner motif goes in the corners, and single or double ruled lines are built from the bars.
   - **Placement guide:** a 1:1 sheet with a dashed outline, a centre cross and a number for every stamping, as printed. Print it at 100% and use it under thin paper on a window or light box, or to mark positions. PNG (300 dpi) and SVG export the sheet itself; *Place on board* adds every stamping to the board as its own group.
@@ -59,7 +64,7 @@ The preview reads the right way round, and it shows the print size, the smallest
   3. "Ink and stamp" steps at the end of each pass, where earlier passes show as ink on the paper.
   4. A finished print at the end.
 
-  Drag to orbit the 3D view, pinch or scroll to zoom, and use the 2D button for a flat top view.
+  The guide opens on the **plan**: dot-grid paper with every piece outlined in its ink, filling in with speckled ink as each stamping is printed; the plate's pieces show tinted, the new one outlined. **3D** switches to the 3D view (drag to orbit, pinch or scroll to zoom). **Sheet** makes the construction sheet for the board. Stamp steps name the ink.
 - **Menu.** Save designs in the browser, export at 1:1, import a design from JSON, or clear the board.
   - **SVG:** sized in millimetres.
   - **PNG:** 300 dpi, with the resolution stored in the file, so it prints at true size.
@@ -123,8 +128,9 @@ It checks:
 - JSON round trip and bad-file handling
 - undo
 - the 216-letter gallery and spelling a word
-- the Shapes tab, building from an emoji, and filling a painted shape (exactly, in one stamp)
-- the build guide
+- the Shapes tab and filling a painted shape (exactly, in one stamp)
+- the build guide, its plan view and named inks
+- Make a print: waves, echo, two-tone, composition, Surprise me, Back and likes; pattern sheet Surprise me and Back
 - the phone layout and touch controls
 
 ## Files
@@ -139,7 +145,9 @@ js/view3d.js          small canvas 3D renderer for the build guide
 js/build.js           step-by-step build guide
 js/sheet.js           pattern sheet: fills, borders, placement guide
 sw.js, manifest.webmanifest, icons/   home-screen install and offline cache
-js/solver.js          fill-a-shape engine (shapes, emoji, drawings)
+js/solver.js          fill-a-shape engine (shapes, drawings)
+js/make.js            Make a print: typesetting, composition, inks, inspiration
+js/modular.js         dot-grid plan view and construction sheet
 js/shapes.js          generated ready-made shapes
 js/groovy.js          wavy forms and borders, built by rule
 fonts/                Archivo and Newsreader italic (SIL Open Font License), bundled so it works offline

@@ -160,23 +160,6 @@
     const more = solveBest(target, Object.assign({}, opts, { maxUses: 3 }));
     return more.coverage > one.coverage + 0.04 ? more : one;
   }
-  /* A character or emoji, scaled so its ink is `height` mm tall. */
-  function targetFromText(text, height, mode) {
-    const probe = document.createElement('canvas').getContext('2d');
-    const font = (px) => `700 ${px}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",system-ui,sans-serif`;
-    probe.font = font(100);
-    const m = probe.measureText(text);
-    const inkH = (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) || 100;
-    const inkW = (m.actualBoundingBoxLeft + m.actualBoundingBoxRight) || m.width || 100;
-    const k = height / inkH;
-    const w = Math.ceil((inkW * k) / 5) * 5, h = Math.ceil(height / 5) * 5;
-    const t = targetFrom(w, h, (ctx) => {
-      ctx.font = font(100 * k); ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#000';
-      ctx.fillText(text, m.actualBoundingBoxLeft * k, m.actualBoundingBoxAscent * k);
-    }, mode === 'dark' ? (r, g, b, a) => a > 127 && 0.299 * r + 0.587 * g + 0.114 * b < 110 : null);
-    t.w = w; t.h = h;
-    return t;
-  }
   function targetFromCells(cols, rows, on, cell) {
     const k = cell / RES, W = cols * k, H = rows * k, data = new Uint8Array(W * H);
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (on[r * cols + c])
@@ -184,5 +167,5 @@
     return { W, H, data };
   }
 
-  BF.solver = { RES, solve, solveBest, fillShape, targetFrom, targetFromPath, targetFromText, targetFromCells };
+  BF.solver = { RES, solve, solveBest, fillShape, targetFrom, targetFromPath, targetFromCells };
 })();

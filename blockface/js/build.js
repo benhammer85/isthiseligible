@@ -6,14 +6,15 @@
   const BF = window.BF, app = BF.app;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const PASS = ['#e0442b', '#1f6fb5', '#eaa21a'];
+  const colOf = (p) => (app.opts.passes || p.ink ? app.colorOf(p) : app.INKS[0]);
+  const inkName = (list) => { const n = [...new Set(list.map((p) => p.ink).filter(Boolean))]; return n.length === 1 && app.INK_NAMES[n[0]] ? app.INK_NAMES[n[0]][0].toLowerCase() : ''; };
   const view = new BF.View3D($('b-3d'));
-  let steps = [], at = 0, flat = false;
+  let steps = [], at = 0, flat = true; // flat: the dot-grid plan; otherwise 3D
 
   function partSVG(p) {
     const o = BF.orient(BF.pieceById[p.piece], p.rot, p.flip);
     const m = Math.max(o.w, o.h) + 4, ox = (m - o.w) / 2, oy = (m - o.h) / 2;
-    return `<svg viewBox="0 0 ${m} ${m}"><path fill="${PASS[(p.pass || 1) - 1]}" d="${BF.pathD(o.pts.map(([x, y]) => [x + ox, y + oy]))}"/></svg>`;
+    return `<svg viewBox="0 0 ${m} ${m}"><path fill="${colOf(p)}" d="${BF.pathD(o.pts.map(([x, y]) => [x + ox, y + oy]))}"/></svg>`;
   }
 
   function plan() {
@@ -26,7 +27,7 @@
     const made = Object.keys(labels).length > 0;
     const order = [...groups.entries()].sort((a, b) => (a[0] === 0) - (b[0] === 0) || (made ? a[0] - b[0] : BF.designBounds(a[1]).x - BF.designBounds(b[1]).x));
     const out = [{ kind: 'parts', items }];
-    const done = []; const ink = [];
+    const done = []; const ink = []; const printed = [];
     const multiGroup = order.length > 1;
     order.forEach(([g, list], gi) => {
       const passes = [...new Set(list.map((p) => (app.opts.passes ? p.pass : 1)))].sort();
@@ -36,30 +37,41 @@
         const onPlate = [];
         inPass.forEach((p) => {
           onPlate.push(p);
-          out.push({ kind: 'piece', p, plate: onPlate.slice(), ink: ink.slice(), label, pass: k, passes: passes.length, area: list });
+          out.push({ kind: 'piece', p, plate: onPlate.slice(), ink: ink.slice(), printed: printed.slice(), label, pass: k, passes: passes.length, area: list });
         });
-        out.push({ kind: 'stamp', plate: onPlate.slice(), ink: ink.slice(), label, pass: k, passes: passes.length, last: pi === passes.length - 1, area: list });
-        for (const p of inPass) ink.push(BF.placedPoints(p));
+        out.push({ kind: 'stamp', plate: onPlate.slice(), ink: ink.slice(), printed: printed.slice(), label, pass: k, passes: passes.length, last: pi === passes.length - 1, area: list, inkName: inkName(inPass) });
+        for (const p of inPass) { ink.push({ pts: BF.placedPoints(p), col: colOf(p) }); printed.push(p); }
         done.push(...inPass);
       });
     });
-    out.push({ kind: 'done', ink: ink.slice() });
+    out.push({ kind: 'done', ink: ink.slice(), printed: printed.slice() });
     return out;
   }
 
   function block(p, focus) {
-    const col = PASS[((app.opts.passes ? p.pass : 1) || 1) - 1];
+    const col = colOf(p);
     return { pts: BF.placedPoints(p), top: col, side: col, focus, drop: focus };
   }
 
+  function drawPlan(s, bounds) {
+    const all = app.design.items;
+    const plate = s.kind === 'piece' || s.kind === 'stamp' ? s.plate : s.kind === 'parts' ? [] : [];
+    $('b-plan').innerHTML = BF.modular.planSVG({ bounds: { x: bounds.x - 6, y: bounds.y - 6, w: bounds.w + 12, h: bounds.h + 12 }, outline: s.kind === 'done' ? [] : all, printed: s.printed || [], plate, focus: s.kind === 'piece' ? s.p : null });
+  }
   function show() {
     const s = steps[at];
+    show2(s);
+    if (flat) drawPlan(s, curBounds);
+  }
+  let curBounds = null;
+  function show2(s) {
     let bounds = BF.designBounds(app.design.items) || { x: 0, y: 0, w: 60, h: 60 };
     // on a big print, zoom in on the part being built, with some of its surroundings
     if (s.area && Math.max(bounds.w, bounds.h) > 160) {
       const a = BF.designBounds(s.area), m = Math.max(30, 120 - Math.max(a.w, a.h)) / 2;
       bounds = { x: a.x - m, y: a.y - m, w: a.w + 2 * m, h: a.h + 2 * m };
     }
+    curBounds = bounds;
     $('b-bar').style.width = (at / (steps.length - 1)) * 100 + '%';
     $('b-count').textContent = `${at} / ${steps.length - 1}`;
     $('b-prev').disabled = at === 0;
@@ -81,11 +93,11 @@
       view.setScene({ blocks: s.plate.map((p) => block(p, p === s.p)), ink: s.ink }, bounds);
     } else if (s.kind === 'stamp') {
       callout.innerHTML = '';
-      msg.innerHTML = `<span>Ink the plate and stamp ${s.label ? esc(s.label) : 'it'}${s.passes > 1 ? ` (pass ${s.pass} of ${s.passes})` : ''}.${s.last ? '' : ' Lift the pieces off for the next pass, lining up with the print.'}</span>`;
+      msg.innerHTML = `<span>Ink the plate${s.inkName ? ' in ' + s.inkName : ''} and stamp ${s.label ? esc(s.label) : 'it'}${s.passes > 1 ? ` (pass ${s.pass} of ${s.passes})` : ''}.${s.last ? '' : ' Lift the pieces off for the next pass, lining up with the print.'}</span>`;
       view.setScene({ blocks: s.plate.map((p) => block(p, false)), ink: s.ink }, bounds);
     } else {
       callout.innerHTML = '';
-      msg.innerHTML = '<span>Done. This is your print (shown as built: the paper shows it mirrored).</span>';
+      msg.innerHTML = `<span>Done. This is your print${app.opts.mirror ? ' (shown as built: the paper shows it mirrored)' : ''}.</span>`;
       view.setScene({ blocks: [], ink: s.ink }, bounds);
     }
   }
@@ -95,7 +107,7 @@
     steps = plan(); at = 0;
     $('toast').classList.remove('on');
     $('build').hidden = false;
-    view.flat(flat);
+    setFlat(flat);
     show();
   }
   function go(d) {
@@ -108,7 +120,13 @@
   $('b-close').onclick = close;
   $('b-next').onclick = () => go(1);
   $('b-prev').onclick = () => go(-1);
-  $('b-view').onclick = () => { flat = !flat; $('b-view').textContent = flat ? '3D' : '2D'; view.flat(flat); };
+  function setFlat(on) {
+    flat = on; $('b-view').textContent = flat ? '3D' : 'Plan';
+    $('b-plan').hidden = !flat; $('b-3d').style.visibility = flat ? 'hidden' : '';
+    view.flat(false);
+  }
+  $('b-view').onclick = () => { setFlat(!flat); show(); };
+  $('b-sheet').onclick = () => BF.modular.exportSheet();
   document.addEventListener('keydown', (e) => {
     if ($('build').hidden) return;
     if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); go(1); }

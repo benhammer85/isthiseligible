@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>BlockFace builder</title>
-<meta name="claude:search" content="A print-shop style builder for the BlockFace modular stamp kit: drag its 24 rubber-stamp pieces onto a 10 mm grid to make letters, wavy forms, patterns and borders, split them into stamping passes and see an inked proof on paper. Includes TypeBook letter templates with poster-size versions, a pattern and border maker, icons, an emoji converter, a draw tool and a step-by-step build guide with a 3D view, like a toy-brick instructions app.">
+<meta name="claude:search" content="A print-shop style builder for the BlockFace modular stamp kit: drag its 24 rubber-stamp pieces onto a 10 mm grid to make letters, wavy forms, patterns and borders, split them into stamping passes and see an inked proof on paper. Includes TypeBook letter templates with poster-size versions, a pattern and border maker, a type-it-and-get-the-steps print maker with surprise layouts, icons, a draw tool and a step-by-step build guide with a 3D view, like a toy-brick instructions app.">
 <meta name="theme-color" content="#f7f5f0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -62,7 +62,7 @@
     <h2>Printed result</h2>
     <div class="pv-tools">
       <label class="switch"><input type="checkbox" id="opt-mirror" checked> Mirror</label>
-      <select id="pv-ink" aria-label="Ink colours"><option value="black">Black ink</option><option value="pass">Ink per pass</option></select>
+      <select id="pv-ink" aria-label="Ink colours"><option value="black">Black ink</option><option value="pass">Print inks</option></select>
       <select id="pv-pass" aria-label="Show pass"><option value="0">All passes</option><option value="1">Pass 1</option><option value="2">Pass 2</option><option value="3">Pass 3</option></select>
     </div>
     <svg id="preview" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -81,7 +81,6 @@
       <button role="tab" data-lib="wavy" aria-selected="false">Wavy</button>
       <button role="tab" data-lib="pattern" aria-selected="false">Repeat</button>
       <button role="tab" data-lib="shapes" aria-selected="false">Shapes</button>
-      <button role="tab" data-lib="emoji" aria-selected="false">Emoji &amp; text</button>
       <button role="tab" data-lib="draw" aria-selected="false">Draw</button>
     </div>
 
@@ -132,22 +131,6 @@
       <div id="shape-gallery" class="gallery"></div>
     </section>
 
-    <section id="lib-emoji" class="lib" hidden>
-      <p class="note">Type an emoji, a letter in any font, or a symbol. The app turns it into a silhouette and picks pieces to fill it.</p>
-      <div class="row wrap">
-        <input id="emo-text" value="❤️" aria-label="Emoji or text" maxlength="8" style="width:7em;font-size:24px;text-align:center">
-        <label>Height <select id="emo-h"><option>40</option><option selected>60</option><option>80</option><option>100</option></select> mm</label>
-        <label>Use <select id="emo-mode"><option value="shape">Whole shape</option><option value="dark">Dark parts</option></select></label>
-        <label class="switch"><input type="checkbox" id="emo-one"> One kit only</label>
-        <button id="emo-go" class="primary">Build it</button>
-      </div>
-      <div id="emo-quick" class="row wrap"></div>
-      <div class="result">
-        <svg id="emo-view" viewBox="0 0 10 10"></svg>
-        <div><p id="emo-info" class="note"></p><button id="emo-place" disabled>Place on board</button></div>
-      </div>
-    </section>
-
     <section id="lib-draw" class="lib" hidden>
       <p class="note">Paint squares on the 10 mm grid, then let the app suggest pieces. Tap or drag to paint; start on a filled square to erase.</p>
       <div class="row wrap">
@@ -173,20 +156,42 @@
         <div class="row wrap">
           <label>Letters <select id="mk-style"></select></label>
           <label>Size <select id="mk-scale"><option value="1">TypeBook size</option><option value="2">Poster, 2×</option><option value="3">Poster, 3×</option></select></label>
-          <label>Ink <select id="mk-ink"><option value="1">Vermilion</option><option value="2">Blue</option><option value="3">Marigold</option></select></label>
+          <label>Layout <select id="mk-layout"><option value="lines">Lines, centred</option><option value="comp">Composition: big, tilted, overlapping</option></select></label>
+          <button id="mk-again" hidden>New arrangement</button>
+        </div>
+        <h3>Colour</h3>
+        <div class="row wrap">
+          <label>Ink <select id="mk-ink"></select></label>
+          <label id="mk-ink2-l">Second ink <select id="mk-ink2"></select></label>
+          <label id="mk-lines-l">Colours <select id="mk-lines"><option value="one">All in the first ink</option><option value="alt">Lines take turns</option><option value="last">Last line in the second ink</option><option value="two">Two-tone letters</option></select></label>
+          <label class="switch" id="mk-echo-l"><input type="checkbox" id="mk-echo"> Echo the last line</label>
+          <label id="mk-waves-l">Waves <select id="mk-waves"><option value="0">None</option><option value="1">One row under</option><option value="2">Two rows under</option></select></label>
+          <label class="switch"><input type="checkbox" id="mk-joins"> Show where pieces meet</label>
         </div>
         <h3>2. Pick a border</h3>
         <div class="row wrap">
           <button id="mk-shuffle">Shuffle borders</button>
           <label class="switch"><input type="checkbox" id="mk-none"> No border</label>
+          <label>Border ink <select id="mk-bink"></select></label>
         </div>
         <div id="mk-borders"></div>
+        <div id="mk-likes-box" hidden>
+          <h3>Your likes</h3>
+          <div id="mk-likes"></div>
+        </div>
       </div>
       <div>
         <h3>3. Check it, then follow the steps</h3>
+        <div class="row wrap mk-tools">
+          <button id="mk-surprise" class="primary" title="A new style, layout, inks and border for your words">Surprise me</button>
+          <button id="mk-back" aria-label="Back to the last design" disabled>← Back</button>
+          <button id="mk-fwd" aria-label="Forward" disabled>→</button>
+          <button id="mk-like" aria-pressed="false">♡ Like</button>
+        </div>
         <svg id="mk-view" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>
         <p id="mk-info" class="note"></p>
         <button id="mk-go" class="primary big">Show me the steps</button>
+        <button id="mk-cons">Construction sheet</button>
         <p class="note">This puts the print on the board in stamping order, letter by letter, then round the border, and opens the step-by-step guide.</p>
       </div>
     </div>
@@ -214,6 +219,7 @@
       <button id="ex-png">PNG</button>
       <button id="ex-svg">SVG</button>
       <button id="ex-json">JSON</button>
+      <button id="ex-cons" title="Outline, half stamped and finished, on dot-grid paper, with the parts drawn underneath">Construction sheet</button>
       <label class="filebtn">Import JSON<input type="file" id="im-json" accept=".json,application/json"></label>
     </div>
     <p class="note">Exports follow the preview: mirror and pass choice as set there. PNG is 300 dpi and prints at true size.</p>
@@ -245,6 +251,7 @@
     <div id="pb-stage"><svg id="pb-sheet" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297"></svg></div>
     <div id="pb-side">
       <form id="pb-ctl" onsubmit="return false">
+        <div class="row wrap pb-insp"><button type="button" id="pb-surprise" class="primary">Surprise me</button><button type="button" id="pb-back" disabled>← Back</button></div>
         <fieldset><legend>Paper</legend>
           <label>Size <select id="pb-paper"><option value="a6">A6</option><option value="a5">A5</option><option value="a4">A4</option><option value="a3">A3</option><option value="letter">Letter</option><option value="sq">Square, 200 mm</option></select></label>
           <label>Turn <select id="pb-orient"><option value="port">Portrait</option><option value="land">Landscape</option></select></label>
@@ -294,12 +301,14 @@
   </div>
   <div id="b-stage">
     <canvas id="b-3d"></canvas>
+    <div id="b-plan" hidden></div>
     <div id="b-callout"></div>
     <div id="b-msg"></div>
   </div>
   <div id="b-nav">
     <button id="b-prev" aria-label="Previous step">Back</button>
-    <button id="b-view">2D</button>
+    <button id="b-view">3D</button>
+    <button id="b-sheet" title="A sheet showing the pieces, half stamped, and the print, with the parts">Sheet</button>
     <button id="b-next" class="primary" aria-label="Next step">Next</button>
   </div>
 </div>
@@ -313,6 +322,7 @@
 <script src="js/groovy.js"></script>
 <script src="js/view3d.js"></script>
 <script src="js/app.js"></script>
+<script src="js/modular.js"></script>
 <script src="js/build.js"></script>
 <script src="js/sheet.js"></script>
 <script src="js/make.js"></script>

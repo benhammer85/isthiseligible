@@ -92,8 +92,9 @@
     ctx.stroke();
 
     // ink already printed (earlier passes) lies flat on the paper
-    ctx.fillStyle = '#111';
-    for (const ink of this.scene.ink) {
+    for (const it of this.scene.ink) {
+      const ink = it.pts || it;
+      ctx.fillStyle = it.col || '#111';
       ctx.beginPath();
       ink.forEach(([x, y], i) => { const p = proj(x, y, 0.05); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); });
       ctx.closePath(); ctx.fill();

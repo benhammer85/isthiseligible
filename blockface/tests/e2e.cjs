@@ -176,16 +176,10 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   // --- shapes, emoji, draw
   await pg.evaluate(() => BF.app.load({ items: [] }));
   await pg.click('#btn-letters'); await pg.click('#lib-tabs [data-lib="shapes"]');
-  ok((await pg.locator('#shape-gallery .gl').count()) > 10, 'Shapes tab lists icons');
-  await pg.click('#shape-gallery [data-shape="heart"]');
-  ok((await st()).length >= 5, `placing the heart adds its pieces (${(await st()).length})`);
-  await pg.click('#btn-letters'); await pg.click('#lib-tabs [data-lib="emoji"]');
-  await pg.fill('#emo-text', '★'); await pg.click('#emo-go');
-  await pg.waitForFunction(() => !document.getElementById('emo-place').disabled, null, { timeout: 15000 });
-  ok(/pieces cover \d+%/.test(await pg.textContent('#emo-info')), `emoji/text builds a fill (${await pg.textContent('#emo-info')})`);
-  await pg.screenshot({ path: require('path').join(require('os').tmpdir(), 'bf-emoji.png') });
-  const before = (await st()).length; await pg.click('#emo-place');
-  ok((await st()).length > before, 'emoji result can be placed on the board');
+  ok((await pg.locator('#shape-gallery .gl').count()) === 4, 'Shapes tab lists the four clean icons');
+  await pg.click('#shape-gallery [data-shape="plus"]');
+  ok((await st()).length >= 2, `placing the plus adds its pieces (${(await st()).length})`);
+  ok(!(await pg.locator('#lib-tabs [data-lib="emoji"]').count()), 'the emoji tab is gone');
   await pg.click('#btn-letters'); await pg.click('#lib-tabs [data-lib="draw"]'); await pg.click('#dr-clear');
   const cell = async (i) => pg.locator(`#dr-grid [data-i="${i}"]`).click();
   for (const i of [9, 10, 11, 12, 17, 25, 33, 41]) await cell(i); // an upside-down L: bar of 4, stem of 4 (8x8 grid)
@@ -337,8 +331,52 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   ok(await pg.locator('#build').isVisible(), 'Show me the steps opens the build guide');
   const bs = await pg.evaluate(() => ({ msg: BF.app.analysis().msg, n: BF.build.steps.length, first: BF.build.steps.find((s) => s.kind === 'piece').label, last: BF.build.steps.filter((s) => s.kind === 'piece').pop().label, ok: BF.app.analysis().ok }));
   ok(bs.first === 'the H' && /border|corner|ruled/.test(bs.last) && bs.ok, `steps go letters first, then the border (${bs.first} … ${bs.last}, ${bs.n} steps) ${bs.msg}`);
+  ok(await pg.locator('#b-plan svg').isVisible(), 'the build guide opens on the dot-grid plan');
+  await pg.click('#b-view'); ok(!(await pg.locator('#b-plan').isVisible()), '3D button switches to the 3D view'); await pg.click('#b-view');
   await pg.click('#b-close');
-  await pg.evaluate(() => { BF.app.undo(); localStorage.removeItem('bf.make'); });
+  await pg.evaluate(() => { BF.app.undo(); });
+  // new styles: waves, echo, two-tone, composition; inks travel to the board
+  await pg.evaluate(() => BF.make.open()); await pg.check('#mk-none');
+  await pg.fill('#mk-text', 'DEEP\nEND'); await pg.selectOption('#mk-waves', '1'); await pg.waitForTimeout(600);
+  const wv = await pg.evaluate(() => BF.make.word.stamps.filter((s) => s.kind === 'wave').length);
+  ok(wv >= 3, `waves add a row of wave curves (${wv})`);
+  await pg.selectOption('#mk-waves', '0'); await pg.check('#mk-echo'); await pg.waitForTimeout(400);
+  const ec = await pg.evaluate(() => { const st = BF.make.word.stamps; return [st.length, [...new Set(st.slice(-3).flatMap((s) => s.pieces.map((p) => p.ink)))].join()]; });
+  ok(ec[0] === 10 && ec[1] === 'blue', `echo repeats the last line in the second ink (${ec})`);
+  await pg.uncheck('#mk-echo'); await pg.fill('#mk-text', 'T'); await pg.selectOption('#mk-lines', 'two'); await pg.waitForTimeout(600);
+  const tt = await pg.evaluate(() => [...new Set(BF.make.word.all.map((p) => p.ink))].sort().join());
+  ok(tt === 'blue,vermilion', `two-tone letters use both inks (${tt})`);
+  await pg.selectOption('#mk-lines', 'one'); await pg.fill('#mk-text', 'Hey'); await pg.selectOption('#mk-layout', 'comp'); await pg.waitForTimeout(800);
+  const cp = await pg.evaluate(() => { const st = BF.make.word.stamps; return { n: st.length, inks: st.map((s) => s.pieces[0].ink), turned: st.some((s) => s.pieces.some((p) => p.rot % 90)) || st.some((s) => /turned/.test(s.label)) }; });
+  ok(cp.n === 3 && cp.inks[2] === 'blue' && cp.inks[0] === 'vermilion', `composition: big letters, the small one last in the second ink (${JSON.stringify(cp.inks)})`);
+  await pg.click('#mk-go'); await pg.waitForTimeout(300);
+  const binks = await pg.evaluate(() => [...new Set(BF.app.design.items.map((p) => p.ink))].sort().join());
+  ok(binks === 'blue,vermilion', `named inks carry onto the board (${binks})`);
+  ok(/in (vermilion|blue)/.test(await pg.evaluate(() => BF.build.steps.find((s) => s.kind === 'stamp').inkName ? 'in ' + BF.build.steps.find((s) => s.kind === 'stamp').inkName : '')), 'stamp steps name the ink');
+  await pg.click('#b-close'); await pg.evaluate(() => BF.app.undo());
+  // inspiration: surprise me, back, like
+  await pg.evaluate(() => { localStorage.removeItem('bf.make.likes'); BF.make.open(); });
+  const h0 = await pg.evaluate(() => BF.make.history.length);
+  await pg.click('#mk-surprise'); await pg.waitForTimeout(500); await pg.click('#mk-surprise'); await pg.waitForTimeout(500);
+  ok(await pg.evaluate(() => BF.make.history.length) === h0 + 2, 'each surprise is remembered');
+  const cur = await pg.evaluate(() => JSON.stringify(BF.make.history[BF.make.history.length - 1].st));
+  await pg.click('#mk-like');
+  ok((await pg.locator('#mk-likes .mk-lk').count()) === 1 && (await pg.textContent('#mk-like')).includes('Liked'), 'Like saves the design to your likes');
+  await pg.click('#mk-back'); await pg.waitForTimeout(400);
+  ok((await pg.textContent('#mk-like')).includes('Like') && !(await pg.textContent('#mk-like')).includes('Liked'), 'Back returns to the design before');
+  await pg.click('#mk-likes [data-like="0"]'); await pg.waitForTimeout(400);
+  ok(await pg.evaluate((c) => JSON.stringify(BF.make.history[BF.make.history.length - 1].st) === c, cur), 'tapping a like brings it back');
+  await pg.click('#mk-likes [data-unlike="0"]');
+  ok(!(await pg.locator('#mk-likes .mk-lk').count()), '× removes a like');
+  await pg.evaluate(() => { BF.app.closeSheets(); localStorage.removeItem('bf.make'); localStorage.removeItem('bf.make.likes'); });
+  // pattern sheet: surprise and back
+  await pg.evaluate(() => BF.sheet.open()); await pg.waitForTimeout(300);
+  const f0 = await pg.evaluate(() => JSON.stringify(BF.sheet.opts));
+  await pg.click('#pb-surprise'); await pg.waitForTimeout(500);
+  ok(await pg.evaluate(() => BF.sheet.last.stamps.length) > 6, 'pattern Surprise me makes a filled sheet');
+  await pg.click('#pb-back'); await pg.waitForTimeout(300);
+  ok(await pg.evaluate(() => JSON.stringify(BF.sheet.opts)) === f0, 'pattern Back restores the sheet before');
+  await pg.evaluate(() => { BF.sheet.close(); localStorage.removeItem('bf.sheet'); });
 
   ok(errs.length === 0, 'no script errors: ' + errs.join(' | '));
 

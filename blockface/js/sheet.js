@@ -205,7 +205,32 @@
 
   /* ---------- drawing ---------- */
   const INK = () => app.INKS;
-  function sheetSVG(L, mode, readable) {
+  // a piece's ink: a named ink, a pass ink number, or its pass
+  const colOf = (p) => (typeof p.ink === 'string' && app.INK_NAMES[p.ink] ? app.INK_NAMES[p.ink][1] : INK()[(p.ink || p.pass || 1) - 1]);
+  let uid = 0;
+  /* the inked pieces. fx.joins leaves a hairline of paper where pieces of one ink meet,
+     as the real stamp prints; fx.grain speckles the ink like a hand-inked plate */
+  function inkBody(all, T, mode, fx) {
+    const d = (p) => BF.pathD(T(BF.placedPoints(p)));
+    const id = 'sv' + (++uid);
+    let defs = '', out = '';
+    if (fx.grain) defs += BF.grainFilter(id + 'g', uid % 9);
+    const byCol = new Map();
+    for (const p of all) { const c = colOf(p); if (!byCol.has(c)) byCol.set(c, []); byCol.get(c).push(p); }
+    let k = 0;
+    for (const [c, list] of byCol) {
+      k++;
+      if (fx.joins) {
+        defs += `<mask id="${id}m${k}" maskUnits="userSpaceOnUse" x="-5000" y="-5000" width="10000" height="10000"><g fill="#fff">${list.map((p) => `<path d="${d(p)}"/>`).join('')}</g><g fill="none" stroke="#000" stroke-width=".7">${list.map((p) => `<path d="${d(p)}"/>`).join('')}</g></mask>`;
+        out += `<g fill="${c}" mask="url(#${id}m${k})" style="mix-blend-mode:multiply">${list.map((p) => `<path d="${d(p)}"/>`).join('')}</g>`;
+      } else {
+        out += `<g fill="${c}" style="mix-blend-mode:multiply"${mode === 'view' ? ` stroke="${c}" stroke-width=".25"` : ''}>${list.map((p) => `<path d="${d(p)}"/>`).join('')}</g>`;
+      }
+    }
+    if (fx.grain) out = `<g filter="url(#${id}g)">${out}</g>`;
+    return (defs ? `<defs>${defs}</defs>` : '') + out;
+  }
+  function sheetSVG(L, mode, readable, fx) {
     // mode: 'view' (paper with grain), 'export' (crisp, mm sized), 'guide' (outlines, numbers, marks)
     const mir = app.opts.mirror && !readable;
     const T = (pts) => pts.map(([x, y]) => [mir ? L.W - x : x, y]);
@@ -226,8 +251,7 @@
     } else {
       const all = [];
       for (const s of L.stamps) for (const p of s.pieces) all.push(p);
-      all.sort((a, b) => (a.ink || a.pass || 1) - (b.ink || b.pass || 1));
-      body = all.map((p) => `<path fill="${INK()[(p.ink || p.pass || 1) - 1]}"${mode === 'view' ? ` stroke="${INK()[(p.ink || p.pass || 1) - 1]}" stroke-width=".25"` : ''} style="mix-blend-mode:multiply" d="${BF.pathD(T(BF.placedPoints(p)))}"/>`).join('');
+      body = inkBody(all, T, mode, fx || {});
       if (mode === 'view') body = `<g opacity=".93">${body}</g>`;
       if (mode === 'view' && $('pb-nums').checked) {
         let k = 0;
@@ -369,11 +393,37 @@
     }
     return r;
   }
+  const past = [];
+  const keep = () => { past.push(Object.assign({}, o)); if (past.length > 40) past.shift(); $('pb-back').disabled = false; };
   function shuffleBorder() {
+    keep();
     o = randomBorder(o);
     write(); render();
   }
+  /* a whole new sheet: motif, repeat, inks and border */
+  function surprise() {
+    keep();
+    const pickOpt = (k, skip) => { const v = [...el(k).options].map((x) => x.value).filter((v) => !skip || !skip.test(v)); return v[Math.floor(Math.random() * v.length)]; };
+    // try until the fill has a good number of stampings (a big motif can leave the sheet empty)
+    let best = null, bestN = -1;
+    for (let t = 0; t < 12; t++) {
+      const r = Object.assign({}, o, { around: o.around === 'design' ? 'design' : 'paper' });
+      r.fill = pickOpt('fill', /^(board|none|s:)/) || r.fill;
+      r.repeat = pickOpt('repeat'); r.seed = 1 + Math.floor(Math.random() * 8);
+      r.gap = [0, 0, 5, 10][Math.floor(Math.random() * 4)];
+      r.fink = 1 + Math.floor(Math.random() * 3); r.alt = pickOpt('alt'); r.fink2 = 1 + ((r.fink + Math.floor(Math.random() * 2)) % 3);
+      const c = randomBorder(r, 2);
+      if (c.around === 'design') { best = c; break; }
+      const n = layout(c).stamps.filter((x) => !['edge', 'corner', 'rule'].includes(x.kind)).length;
+      if (n > bestN) { best = c; bestN = n; }
+      if (n >= 6) break;
+    }
+    o = best;
+    write(); render();
+  }
   $('pb-shuffle').onclick = shuffleBorder;
+  $('pb-surprise').onclick = surprise;
+  $('pb-back').onclick = () => { if (!past.length) return; o = past.pop(); $('pb-back').disabled = !past.length; write(); render(); };
   document.addEventListener('change', (e) => { if (e.target.closest && e.target.closest('#pb-ctl')) render(); });
   $('pb-nums').onchange = render;
   $('btn-sheet').onclick = open;
@@ -385,5 +435,5 @@
   $('pb-place').onclick = place;
   $('pb-reset').onclick = () => { o = Object.assign({}, DEF); write(); render(); };
   document.addEventListener('keydown', (e) => { if (!$('pb').hidden && e.key === 'Escape') close(); });
-  BF.sheet = { shuffleBorder, randomBorder, sheetSVG, DEF, open, close, layout, render, get last() { return last; }, get lastSVG() { return lastSVG; }, get opts() { return o; } };
+  BF.sheet = { colOf, inkBody, shuffleBorder, surprise, randomBorder, sheetSVG, DEF, open, close, layout, render, get last() { return last; }, get lastSVG() { return lastSVG; }, get opts() { return o; } };
 })();

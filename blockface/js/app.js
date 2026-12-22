@@ -68,8 +68,8 @@
   const board = $('board');
   board.innerHTML = `
     <defs>
-      <pattern id="g10" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" class="gmin"/></pattern>
-      <pattern id="g50" width="50" height="50" patternUnits="userSpaceOnUse"><rect width="50" height="50" fill="url(#g10)"/><path d="M50 0H0V50" fill="none" class="gmaj"/></pattern>
+      <pattern id="g10" width="10" height="10" patternUnits="userSpaceOnUse"><circle r=".6" class="gmin"/><circle cx="10" r=".6" class="gmin"/><circle cy="10" r=".6" class="gmin"/><circle cx="10" cy="10" r=".6" class="gmin"/></pattern>
+      <pattern id="g50" width="50" height="50" patternUnits="userSpaceOnUse"><rect width="50" height="50" fill="url(#g10)"/><circle r=".95" class="gmaj"/><circle cx="50" r=".95" class="gmaj"/><circle cy="50" r=".95" class="gmaj"/><circle cx="50" cy="50" r=".95" class="gmaj"/></pattern>
     </defs>
     <g id="vp"><rect x="-2000" y="-2000" width="4000" height="4000" fill="url(#g50)" id="gridrect"/><g id="refs"></g><g id="pieces"></g><g id="marks"></g><g id="over"></g></g>`;
   const vp = $('vp'), gPieces = $('pieces'), gRefs = $('refs'), gOver = $('over'), gMarks = $('marks');
@@ -153,14 +153,21 @@
     const W = b.w + m * 2, H = b.h + m * 2;
     const flip = opts.mirror ? `transform="translate(${W} 0) scale(-1 1)"` : '';
     const byPass = opts.ink === 'pass';
-    const fillOf = (p) => (byPass ? INKS[(p.pass || 1) - 1] : '#1d1c19');
-    const sorted = byPass ? list.slice().sort((a, c) => a.pass - c.pass) : list;
+    const fillOf = (p) => (byPass ? colorOf(p) : '#1d1c19');
+    const sorted = byPass ? inkOrder(list) : list;
     const body = sorted.map((p) => `<path fill="${fillOf(p)}"${byPass ? ' style="mix-blend-mode:multiply"' : ''} d="${BF.pathD(BF.placedPoints(p).map(([x, y]) => [x - b.x + m, y - b.y + m]))}"/>`).join('');
     // on screen the proof gets a faint ink texture: speckle and a softened edge, as a rubber stamp prints
-    const tex = forExport ? '' : `<defs><filter id="inkf" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale=".35" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency="2.6" numOctaves="1" seed="9" result="g"/><feColorMatrix in="g" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -10 6.9" result="mask"/><feComposite in="d" in2="mask" operator="in"/></filter></defs>`;
+    const tex = forExport ? '' : `<defs>${BF.grainFilter('inkf')}</defs>`;
     return { W, H, svg: `<svg xmlns="http://www.w3.org/2000/svg" ${forExport ? `width="${fmt(W)}mm" height="${fmt(H)}mm"` : ''} viewBox="0 0 ${fmt(W)} ${fmt(H)}">${tex}<g ${flip}><g ${forExport ? '' : 'filter="url(#inkf)" opacity=".94"'}>${body}</g></g></svg>` };
   }
+  /* hand-inked texture: a slightly ragged edge, sparse pinholes, and patchy ink coverage */
+  BF.grainFilter = (id, seed = 3) => `<filter id="${id}" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="${seed}" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale=".35" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves="2" seed="${seed + 4}" result="g"/><feColorMatrix in="g" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -20 14.2" result="m"/><feTurbulence type="fractalNoise" baseFrequency=".05" numOctaves="2" seed="${seed + 8}" result="t"/><feColorMatrix in="t" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.4 1.62" result="tm"/><feComposite in="d" in2="m" operator="in" result="d2"/><feComposite in="d2" in2="tm" operator="in"/></filter>`;
   const INKS = ['#e0442b', '#1f6fb5', '#eaa21a'];
+  /* named inks a piece can carry (a typed print chooses them); otherwise the pass picks the colour */
+  const INK_NAMES = { black: ['Black', '#1d1c19'], vermilion: ['Vermilion', '#e0442b'], coral: ['Coral', '#ef7d6c'], marigold: ['Marigold', '#eaa21a'], green: ['Green', '#2f7d4a'], blue: ['Blue', '#1f6fb5'], navy: ['Navy', '#22357a'] };
+  const colorOf = (p) => (p.ink && INK_NAMES[p.ink] ? INK_NAMES[p.ink][1] : INKS[(p.pass || 1) - 1]);
+  // stamping order for drawing: by group (as stamped), then pass
+  const inkOrder = (list) => list.slice().sort((a, c) => (a.group || 0) - (c.group || 0) || a.pass - c.pass);
   function renderPreview() {
     const r = previewSVG(false);
     const n = items().length, passes = new Set(items().map((p) => p.pass)).size;
@@ -586,7 +593,6 @@
     if (id === 'draw') renderDraw();
     if (id === 'wavy') renderWavy();
     if (id === 'pattern') renderPattern();
-    if (id === 'emoji' && !emoResult) buildEmoji();
   }
   $('lib-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-lib]'); if (b) showLib(b.dataset.lib); });
 
@@ -742,27 +748,6 @@
     }, 30);
   }
 
-  /* ---------- emoji & text ---------- */
-  let emoResult = null;
-  $('emo-quick').innerHTML = ['❤️', '⭐', '😀', '🏠', '🌙', '☀️', '🐟', '🌲', '⚡', '♣', '&', '@', 'Ä', '✿'].map((c) => `<button data-emo="${c}">${c}</button>`).join('');
-  $('emo-quick').addEventListener('click', (e) => { const b = e.target.closest('[data-emo]'); if (b) { $('emo-text').value = b.dataset.emo; buildEmoji(); } });
-  function buildEmoji() {
-    const text = $('emo-text').value.trim();
-    if (!text) return;
-    const t = BF.solver.targetFromText(text, +$('emo-h').value, $('emo-mode').value);
-    const v = resultSVG(t); $('emo-view').setAttribute('viewBox', v.vb); $('emo-view').innerHTML = v.body;
-    $('emo-info').textContent = 'Working out which pieces fit…'; $('emo-place').disabled = true;
-    runSolver(t, $('emo-one').checked, (r) => {
-      const v2 = resultSVG(t, r); $('emo-view').innerHTML = v2.body;
-      emoResult = { style: 'tmp' + solveSeq, char: text, label: text, w: t.W * BF.solver.RES, h: t.H * BF.solver.RES, pieces: r.pieces, unmatched: [] };
-      $('emo-info').textContent = r.pieces.length ? describe(r) : 'Nothing fits: try a bigger height.';
-      $('emo-place').disabled = !r.pieces.length;
-    });
-  }
-  $('emo-go').onclick = buildEmoji;
-  $('emo-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') buildEmoji(); });
-  for (const id of ['emo-h', 'emo-mode', 'emo-one']) $(id).onchange = buildEmoji;
-  $('emo-place').onclick = () => { if (emoResult) { placeTemplate(emoResult); closeSheets(); } };
 
   /* ---------- draw your own ---------- */
   let draw = store.get('bf.draw', null);
@@ -872,6 +857,7 @@
     for (const p of d.items) {
       const id = +p.piece; if (!BF.pieceById[id]) continue;
       out.items.push({ uid: out.next++, piece: id, x: +p.x || 0, y: +p.y || 0, rot: BF.norm(+p.rot || 0), flip: !!p.flip, pass: [1, 2, 3].includes(+p.pass) ? +p.pass : 1, group: +p.group || 0 });
+      if (INK_NAMES[p.ink]) out.items[out.items.length - 1].ink = p.ink;
     }
     for (const r of d.refs || []) if (Array.isArray(r.pts)) out.refs.push({ group: +r.group || 0, x: +r.x || 0, y: +r.y || 0, pts: r.pts.map(([x, y]) => [+x, +y]) });
     out.nextGroup = Math.max(1, ...out.items.map((p) => p.group + 1));
@@ -907,9 +893,10 @@
     showExport(`SVG · ${fmt(r.W)} × ${fmt(r.H)} mm`, blob, 'svg', text, URL.createObjectURL(blob));
   };
   $('ex-json').onclick = () => {
-    const text = JSON.stringify({ app: 'blockface', version: 1, name: design.name, items: items().map(({ piece, x, y, rot, flip, pass, group }) => ({ piece, x, y, rot, flip, pass, group })), refs: design.refs, labels: design.labels }, null, 1);
+    const text = JSON.stringify({ app: 'blockface', version: 1, name: design.name, items: items().map(({ piece, x, y, rot, flip, pass, group, ink }) => ({ piece, x, y, rot, flip, pass, group, ink })), refs: design.refs, labels: design.labels }, null, 1);
     showExport('Design JSON', new Blob([text], { type: 'application/json' }), 'json', text);
   };
+  $('ex-cons').onclick = () => BF.modular.exportSheet();
   $('ex-png').onclick = async () => {
     const r = previewSVG(true); if (!r) return toast('Nothing to export yet');
     const blob = await pngBlob(r, 300);
@@ -926,9 +913,9 @@
     ctx.fillStyle = '#000';
     let list = items(); if (opts.pvPass) list = list.filter((p) => p.pass === opts.pvPass);
     const b = BF.designBounds(list);
-    if (opts.ink === 'pass') { ctx.globalCompositeOperation = 'multiply'; list = list.slice().sort((a, c) => a.pass - c.pass); }
+    if (opts.ink === 'pass') { ctx.globalCompositeOperation = 'multiply'; list = inkOrder(list); }
     for (const p of list) {
-      if (opts.ink === 'pass') ctx.fillStyle = INKS[(p.pass || 1) - 1];
+      if (opts.ink === 'pass') ctx.fillStyle = colorOf(p);
       ctx.beginPath();
       BF.placedPoints(p).forEach(([x, y], i) => (i ? ctx.lineTo(x - b.x, y - b.y) : ctx.moveTo(x - b.x, y - b.y)));
       ctx.closePath(); ctx.fill();
@@ -1006,7 +993,7 @@
     analysis: () => analysis, changed, addPiece, rotateSel, flipSel, setPass, autoPasses, undo, fit, toast, previewSVG, validDesign,
     tplItems, tplByStyle,
     select(uids) { sel = new Set(uids); renderBoard(); renderStatus(); },
-    showExport, closeSheets, INKS,
+    showExport, closeSheets, INKS, INK_NAMES, colorOf, inkOrder,
     /* the motif for patterns: the selection, or everything on the board */
     motif() { const list = sel.size ? items().filter((p) => sel.has(p.uid)) : items().slice(); return list.map((p) => Object.assign({}, p)); },
     /* add pattern stampings: [{pieces:[...]}], each stamping its own group (per source group) */
@@ -1024,6 +1011,7 @@
         for (const q of st.pieces) {
           const key = q.group || 0;
           const p = { uid: design.next++, piece: q.piece, x: q.x, y: q.y, rot: q.rot, flip: !!q.flip, pass: q.pass || 1, group: gmap.get(key) };
+          if (INK_NAMES[q.ink]) p.ink = q.ink;
           design.items.push(p); fresh.add(p.uid);
         }
       }

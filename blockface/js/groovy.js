@@ -103,5 +103,5 @@
     return items;
   }
 
-  BF.groovy = { all, snake, wavyO, ring, transform: BF.transformed };
+  BF.groovy = { all, snake, wave, wavyO, ring, transform: BF.transformed };
 })();
