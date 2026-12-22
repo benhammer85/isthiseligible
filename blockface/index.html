@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>BlockFace builder</title>
-<meta name="claude:search" content="A builder for the BlockFace modular stamp kit: drag its 24 rubber-stamp pieces onto a 10 mm grid to make letters and shapes, rotate and flip them, split them into stamping passes and preview the printed result. Includes letter templates traced from the kit's TypeBook and a step-by-step build guide with a 3D view, in the style of a toy-brick instructions app.">
+<meta name="claude:search" content="A builder for the BlockFace modular stamp kit: drag its 24 rubber-stamp pieces onto a 10 mm grid to make letters and shapes, rotate and flip them, split them into stamping passes and preview the printed result. Includes letter templates traced from the kit's TypeBook, ready-made icons and punctuation, an emoji-to-pieces converter, a paint-your-own-shape tool and a step-by-step build guide with a 3D view, in the style of a toy-brick instructions app.">
 <meta name="theme-color" content="#e01e2c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -15,7 +15,7 @@
 <header id="top">
   <h1>BlockFace</h1>
   <nav>
-    <button id="btn-letters" class="primary">Letters</button>
+    <button id="btn-letters" class="primary">Library</button>
     <button id="btn-build">Build</button>
     <button id="btn-preview">Print</button>
     <button id="btn-menu" aria-label="Menu">Menu</button>
@@ -70,11 +70,59 @@
 <!-- sheets -->
 <div id="sheet-letters" class="sheet" hidden>
   <div class="sheet-card wide">
-    <div class="sheet-head"><h2>Letters from the TypeBook</h2><button class="close" data-close>Close</button></div>
-    <div id="style-tabs" class="tabs"></div>
-    <p id="style-note" class="note"></p>
-    <div id="gallery"></div>
-    <details id="unmatched-box"><summary>Letters that need checking</summary><div id="unmatched"></div></details>
+    <div class="sheet-head"><h2>Library</h2><button class="close" data-close>Close</button></div>
+    <div id="lib-tabs" class="tabs seg" role="tablist">
+      <button role="tab" data-lib="letters" aria-selected="true">Letters</button>
+      <button role="tab" data-lib="shapes" aria-selected="false">Shapes</button>
+      <button role="tab" data-lib="emoji" aria-selected="false">Emoji &amp; text</button>
+      <button role="tab" data-lib="draw" aria-selected="false">Draw</button>
+    </div>
+
+    <section id="lib-letters" class="lib">
+      <div id="style-tabs" class="tabs"></div>
+      <p id="style-note" class="note"></p>
+      <div id="gallery"></div>
+      <details id="unmatched-box"><summary>Letters that need checking</summary><div id="unmatched"></div></details>
+    </section>
+
+    <section id="lib-shapes" class="lib" hidden>
+      <div id="shape-tabs" class="tabs">
+        <button data-cat="icons" aria-selected="true">Icons</button>
+        <button data-cat="arrows" aria-selected="false">Arrows</button>
+        <button data-cat="punct" aria-selected="false">Punctuation</button>
+      </div>
+      <p class="note">Built from the kit's real pieces. The percentage is how much of the drawn shape the pieces cover; dashed lines show the shape they aim for.</p>
+      <div id="shape-gallery" class="gallery"></div>
+    </section>
+
+    <section id="lib-emoji" class="lib" hidden>
+      <p class="note">Type an emoji, a letter in any font, or a symbol. The app turns it into a silhouette and picks pieces to fill it.</p>
+      <div class="row wrap">
+        <input id="emo-text" value="❤️" aria-label="Emoji or text" maxlength="8" style="width:7em;font-size:24px;text-align:center">
+        <label>Height <select id="emo-h"><option>40</option><option selected>60</option><option>80</option><option>100</option></select> mm</label>
+        <label>Use <select id="emo-mode"><option value="shape">Whole shape</option><option value="dark">Dark parts</option></select></label>
+        <label class="switch"><input type="checkbox" id="emo-one"> One kit only</label>
+        <button id="emo-go" class="primary">Build it</button>
+      </div>
+      <div id="emo-quick" class="row wrap"></div>
+      <div class="result">
+        <svg id="emo-view" viewBox="0 0 10 10"></svg>
+        <div><p id="emo-info" class="note"></p><button id="emo-place" disabled>Place on board</button></div>
+      </div>
+    </section>
+
+    <section id="lib-draw" class="lib" hidden>
+      <p class="note">Paint squares on the 10 mm grid, then let the app suggest pieces. Tap or drag to paint; start on a filled square to erase.</p>
+      <div class="row wrap">
+        <label>Size <select id="dr-size"><option value="6">6 × 6</option><option value="8" selected>8 × 8</option><option value="10">10 × 10</option><option value="12">12 × 12</option></select></label>
+        <label class="switch"><input type="checkbox" id="dr-one"> One kit only</label>
+        <button id="dr-clear">Clear</button>
+        <button id="dr-go" class="primary">Suggest pieces</button>
+        <button id="dr-place" disabled>Place on board</button>
+      </div>
+      <p id="dr-info" class="note"></p>
+      <svg id="dr-grid" viewBox="0 0 80 80"></svg>
+    </section>
   </div>
 </div>
 
@@ -143,6 +191,8 @@
 
 <script src="js/data.js"></script>
 <script src="js/geometry.js"></script>
+<script src="js/solver.js"></script>
+<script src="js/shapes.js"></script>
 <script src="js/view3d.js"></script>
 <script src="js/app.js"></script>
 <script src="js/build.js"></script>

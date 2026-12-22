@@ -173,6 +173,33 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   ok(!(await pg.locator('#warn').isVisible()) || !/twice/.test(await pg.textContent('#warn')), 'reusing a piece in another letter is not flagged');
   await pg.screenshot({ path: require('path').join(require('os').tmpdir(), 'bf-word.png') });
 
+  // --- shapes, emoji, draw
+  await pg.evaluate(() => BF.app.load({ items: [] }));
+  await pg.click('#btn-letters'); await pg.click('#lib-tabs [data-lib="shapes"]');
+  ok((await pg.locator('#shape-gallery .gl').count()) > 10, 'Shapes tab lists icons');
+  await pg.click('#shape-gallery [data-shape="heart"]');
+  ok((await st()).length >= 5, `placing the heart adds its pieces (${(await st()).length})`);
+  await pg.click('#btn-letters'); await pg.click('#lib-tabs [data-lib="emoji"]');
+  await pg.fill('#emo-text', '★'); await pg.click('#emo-go');
+  await pg.waitForFunction(() => !document.getElementById('emo-place').disabled, null, { timeout: 15000 });
+  ok(/pieces cover \d+%/.test(await pg.textContent('#emo-info')), `emoji/text builds a fill (${await pg.textContent('#emo-info')})`);
+  await pg.screenshot({ path: require('path').join(require('os').tmpdir(), 'bf-emoji.png') });
+  const before = (await st()).length; await pg.click('#emo-place');
+  ok((await st()).length > before, 'emoji result can be placed on the board');
+  await pg.click('#btn-letters'); await pg.click('#lib-tabs [data-lib="draw"]'); await pg.click('#dr-clear');
+  const cell = async (i) => pg.locator(`#dr-grid [data-i="${i}"]`).click();
+  for (const i of [9, 10, 11, 12, 17, 25, 33, 41]) await cell(i); // an upside-down L: bar of 4, stem of 4 (8x8 grid)
+  await pg.click('#dr-go');
+  await pg.waitForFunction(() => !document.getElementById('dr-place').disabled, null, { timeout: 15000 });
+  ok(/cover 100%.*one stamp/.test(await pg.textContent('#dr-info')), `drawn shape is fully covered (${await pg.textContent('#dr-info')})`);
+  await pg.screenshot({ path: require('path').join(require('os').tmpdir(), 'bf-draw.png') });
+  await pg.click('#dr-place');
+  await pg.click('#btn-letters'); await pg.click('#lib-tabs [data-lib="letters"]');
+  await pg.click('#sheet-letters [data-close]');
+  await pg.evaluate(() => BF.app.load({ items: [] }));
+  await pg.click('#btn-letters'); await pg.click('#style-tabs [data-style="slab"]'); await pg.click('#gallery [data-char="H"]');
+  await pg.click('#btn-letters'); await pg.click('#gallery [data-char="I"]');
+
   // --- build guide
   await pg.click('#btn-build');
   const nSteps = await pg.evaluate(() => BF.build.steps.length);

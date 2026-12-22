@@ -12,6 +12,8 @@ for p in 4 5 6 7 8 9; do pdftocairo -svg -f $p -l $p "$pdf" "$work/svg/p$p.svg";
 cd "$work"
 python3 tools/pieces.py "$here/source/BlockFace_lasercut.dxf" pieces_raw.json
 python3 tools/build.py
+python3 tools/rematch.py
+python3 tools/wfix.py
 OUT="$here/js/data.js" python3 tools/emit.py
 for s in standard grotesque slab curved bauhaus lowercase; do python3 tools/gallery.py $s; done
 echo "Wrote $here/js/data.js; check images in $work/gallery_*.png"

@@ -28,6 +28,13 @@ It is plain HTML, CSS and JavaScript. There is no build step and no server.
 - **One of each.** Each of the 24 pieces is a different shape, so a piece that is on the board turns grey in the tray. Turn on **Unlimited** for sketching. With **Passes** on, adding a piece that is already in use puts the copy in the next pass, because you can lift and reuse it.
 - **Overlaps.** Overlapping pieces, or the same piece used twice, are outlined and named in a warning. If the overlapping pieces are in different passes, the warning turns into a note that the design is fine to stamp. **Auto passes** splits a design into as few passes as possible.
 - **Printed result.** This shows the design in solid black. It is mirrored by default, because a stamp prints the mirror image of its plate. You can show one pass at a time.
+- **Library** (top bar) has four tabs:
+  - **Letters:** all six TypeBook styles (Standard, Grotesque, Slab, Curved, Bauhaus, Lowercase), switched with the style tabs.
+  - **Shapes:** ready-made icons (heart, smiley, star, sun, tree, fish, ghost and more, as 10 mm pixel art), arrows and punctuation sized to match the 60 mm Slab letters.
+  - **Emoji & text:** type any emoji, letter or symbol, choose a height, and the app fills its silhouette with pieces. *Dark parts* uses only the dark areas of a colour emoji. *One kit only* stops it reusing pieces in later passes.
+  - **Draw:** paint squares on a 10 mm grid and tap *Suggest pieces*.
+
+  Shapes, emoji and drawings are all filled by the same engine (`js/solver.js`). It tries every piece in every orientation on the 5 mm grid, and keeps adding the piece that covers the most of what is left without spilling outside. It tries a few weightings and keeps the fill with good coverage and the fewest passes. The percentage shown is how much of the shape the pieces cover.
 - **Letters.** These are the 216 letters and numbers from the TypeBook, in six styles. Tap letters one after another to spell a word: each one lands 10 mm to the right of the last. Every letter remembers its group, so reusing a piece in a different letter is not flagged, because you stamp one letter at a time. The label under each letter says *One stamp*, *2 passes* or *3 passes*. *N passes or 2 kits* means it needs more than three passes with one kit.
 - **Build.** This opens a step-by-step guide in the style of a brick-building instructions app:
   1. A parts list.
@@ -58,15 +65,17 @@ It is plain HTML, CSS and JavaScript. There is no build step and no server.
 
 ### Letters to check by hand
 
-The tools matched 838 pieces across 216 letters. Four letters have parts that no single piece matches. They show as dashed outlines when you place them, and under *Letters that need checking* in the Letters sheet:
+The tools matched 845 pieces across 216 letters. The red-shaded areas in the TypeBook are where two pieces overlap, so some outlines are two pieces drawn as one. `tools/rematch.py` re-matches those as overlapping pairs, and `tools/wfix.py` builds the lower half of the Standard and Curved **W** from two V pieces (#6) 20 mm apart, stamped in two passes. The Slab **K**'s top-right serif is the square (#15) overlapping the arm.
 
-- Standard **W** and Curved **W**: the lower V shapes are narrower than the kit's V piece.
-- Slab **K**: a small corner of the upper arm.
-- Lowercase **s**: the two halves of the s.
+One part is still unmatched: half of the lowercase **s**. It shows as a dashed outline when you place it, and under *Letters that need checking*.
 
 Every other letter matched, but a match only means the outline fits a real piece. Some letters may still deserve a look against the book.
 
 ### Rebuild the data
+
+Shapes: edit `tools/shapes_src.js`, then run `node tools/make_shapes.cjs`.
+
+Letters:
 
 ```bash
 pip install ezdxf svgelements shapely pillow   # and poppler-utils for pdftocairo
@@ -97,6 +106,7 @@ It checks:
 - JSON round trip and bad-file handling
 - undo
 - the 216-letter gallery and spelling a word
+- the Shapes tab, building from an emoji, and filling a painted shape (exactly, in one stamp)
 - the build guide
 - the phone layout and touch controls
 
@@ -111,7 +121,9 @@ js/app.js             the editor
 js/view3d.js          small canvas 3D renderer for the build guide
 js/build.js           step-by-step build guide
 sw.js, manifest.webmanifest, icons/   home-screen install and offline cache
-tools/                DXF and TypeBook extraction (Python)
+js/solver.js          fill-a-shape engine (shapes, emoji, drawings)
+js/shapes.js          generated ready-made shapes
+tools/                DXF and TypeBook extraction (Python); shapes_src.js + make_shapes.cjs for the shapes
 tests/e2e.cjs         Playwright checks
 ```
 

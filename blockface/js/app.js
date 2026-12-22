@@ -439,7 +439,7 @@
     const W = Math.max(b.w, t.w || 0) + 4, H = Math.max(b.h, t.h || 0) + 4;
     const plan = tplFeas(t).plan.passOf;
     const fill = (p) => ['var(--p1)', 'var(--p2)', 'var(--p3)', '#7a3cc8', '#0f9b9b'][(plan.get(p.uid) || 1) - 1] || '#555';
-    return `<svg viewBox="-2 -2 ${W} ${H}">${list.map((p) => `<path fill="${fill(p)}" fill-opacity=".9" stroke="#fff" stroke-width=".4" d="${BF.pathD(BF.placedPoints(p))}"/>`).join('')}${(t.unmatched || []).map((u) => `<path class="ref" d="${BF.pathD(u)}"/>`).join('')}</svg>`;
+    return `<svg viewBox="-2 -2 ${W} ${H}">${list.map((p) => `<path fill="${fill(p)}" fill-opacity=".9" stroke="#fff" stroke-width=".4" d="${BF.pathD(BF.placedPoints(p))}"/>`).join('')}${(t.unmatched || []).map((u) => `<path class="ref" d="${BF.pathD(u)}"/>`).join('')}${t.d ? `<path class="ref" d="${esc(t.d)}"/>` : ''}</svg>`;
   }
   function tagFor(t) {
     const f = tplFeas(t);
@@ -489,9 +489,143 @@
     if (plan.count > 1 && !opts.passes) { opts.passes = true; $('opt-passes').checked = true; }
     sel = fresh;
     changed(); fit();
-    toast(`${t.char} placed: ${list.length} pieces${plan.count > 1 ? `, ${plan.count} passes` : ''}`);
+    toast(`${t.label || t.char} placed: ${list.length} pieces${plan.count > 1 ? `, ${plan.count} passes` : ''}`);
   }
   BF.placeTemplate = placeTemplate;
+
+  /* ---------- library: sections ---------- */
+  let curLib = store.get('bf.lib', 'letters');
+  function showLib(id) {
+    curLib = id; store.set('bf.lib', id);
+    for (const b of document.querySelectorAll('#lib-tabs [data-lib]')) b.setAttribute('aria-selected', b.dataset.lib === id);
+    for (const sec of document.querySelectorAll('.lib')) sec.hidden = sec.id !== 'lib-' + id;
+    if (id === 'letters') renderLetters();
+    if (id === 'shapes') renderShapes();
+    if (id === 'draw') renderDraw();
+    if (id === 'emoji' && !emoResult) buildEmoji();
+  }
+  $('lib-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-lib]'); if (b) showLib(b.dataset.lib); });
+
+  /* ---------- shapes (ready-made) ---------- */
+  let curCat = 'icons';
+  const shapeTpl = (s) => ({ style: 'shape', char: s.id, label: s.name, w: s.w, h: s.h, d: s.holes ? s.d + s.holes : s.d, pieces: s.pieces, unmatched: [] });
+  function renderShapes() {
+    for (const b of document.querySelectorAll('#shape-tabs [data-cat]')) b.setAttribute('aria-selected', b.dataset.cat === curCat);
+    $('shape-gallery').innerHTML = (BF.SHAPES || []).filter((s) => s.cat === curCat).map((s) => {
+      const t = shapeTpl(s); const [k, label] = tagFor(t);
+      return `<button class="gl" data-shape="${esc(s.id)}" aria-label="${esc(s.name)}">${tplSVG(t)}<span class="ch">${esc(s.ch || s.name)}</span><span class="tag ${k}">${label} · ${Math.round(s.coverage * 100)}%</span></button>`;
+    }).join('');
+  }
+  $('shape-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) { curCat = b.dataset.cat; renderShapes(); } });
+  $('shape-gallery').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-shape]'); if (!b) return;
+    placeTemplate(shapeTpl(BF.SHAPES.find((s) => s.id === b.dataset.shape))); closeSheets();
+  });
+
+  /* ---------- solver results: preview + place ---------- */
+  let solveSeq = 0;
+  function resultSVG(target, r) {
+    const R = BF.solver.RES;
+    let cells = '';
+    for (let y = 0; y < target.H; y++) for (let x = 0; x < target.W; x++) if (target.data[y * target.W + x]) cells += `M${x * R} ${y * R}h${R}v${R}h${-R}z`;
+    const list = r ? r.pieces.map((q, i) => ({ uid: -(i + 1), ...q, flip: !!q.flip, pass: 1, group: 1 })) : [];
+    const plan = BF.planPasses(list).passOf;
+    const cols = ['var(--p1)', 'var(--p2)', 'var(--p3)', '#7a3cc8', '#0f9b9b'];
+    return { vb: `-2 -2 ${target.W * R + 4} ${target.H * R + 4}`, body: `<path class="tgt" d="${cells}"/>` + list.map((p) => `<path fill="${cols[(plan.get(p.uid) || 1) - 1] || '#555'}" fill-opacity=".85" stroke="#fff" stroke-width=".4" d="${BF.pathD(BF.placedPoints(p))}"/>`).join('') };
+  }
+  function describe(r) {
+    const list = r.pieces.map((q, i) => ({ uid: i + 1, ...q, flip: !!q.flip }));
+    const f = BF.feasibility(list);
+    return `${r.pieces.length} pieces cover ${Math.round(r.coverage * 100)}% of the shape · ${f.kind === 'one' ? 'one stamp' : f.passes + ' passes'}. Pink shows what is left uncovered.`;
+  }
+  function runSolver(target, oneKit, done, square) {
+    const seq = ++solveSeq;
+    setTimeout(() => {
+      if (seq !== solveSeq) return;
+      const r = BF.solver.fillShape(target, { oneKit, square });
+      if (seq === solveSeq) done(r);
+    }, 30);
+  }
+
+  /* ---------- emoji & text ---------- */
+  let emoResult = null;
+  $('emo-quick').innerHTML = ['❤️', '⭐', '😀', '🏠', '🌙', '☀️', '🐟', '🌲', '⚡', '♣', '&', '@', 'Ä', '✿'].map((c) => `<button data-emo="${c}">${c}</button>`).join('');
+  $('emo-quick').addEventListener('click', (e) => { const b = e.target.closest('[data-emo]'); if (b) { $('emo-text').value = b.dataset.emo; buildEmoji(); } });
+  function buildEmoji() {
+    const text = $('emo-text').value.trim();
+    if (!text) return;
+    const t = BF.solver.targetFromText(text, +$('emo-h').value, $('emo-mode').value);
+    const v = resultSVG(t); $('emo-view').setAttribute('viewBox', v.vb); $('emo-view').innerHTML = v.body;
+    $('emo-info').textContent = 'Working out which pieces fit…'; $('emo-place').disabled = true;
+    runSolver(t, $('emo-one').checked, (r) => {
+      const v2 = resultSVG(t, r); $('emo-view').innerHTML = v2.body;
+      emoResult = { style: 'tmp' + solveSeq, char: text, label: text, w: t.W * BF.solver.RES, h: t.H * BF.solver.RES, pieces: r.pieces, unmatched: [] };
+      $('emo-info').textContent = r.pieces.length ? describe(r) : 'Nothing fits: try a bigger height.';
+      $('emo-place').disabled = !r.pieces.length;
+    });
+  }
+  $('emo-go').onclick = buildEmoji;
+  $('emo-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') buildEmoji(); });
+  for (const id of ['emo-h', 'emo-mode', 'emo-one']) $(id).onchange = buildEmoji;
+  $('emo-place').onclick = () => { if (emoResult) { placeTemplate(emoResult); closeSheets(); } };
+
+  /* ---------- draw your own ---------- */
+  let draw = store.get('bf.draw', null);
+  if (!draw || !Array.isArray(draw.on)) draw = { n: 8, on: [] };
+  let drawResult = null;
+  function renderDraw() {
+    const n = draw.n; $('dr-size').value = String(n);
+    const on = new Set(draw.on);
+    const g = $('dr-grid'); g.setAttribute('viewBox', `0 0 ${n * 10} ${n * 10}`);
+    let h = '';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) h += `<rect class="c${on.has(y * n + x) ? ' on' : ''}" data-i="${y * n + x}" x="${x * 10}" y="${y * 10}" width="10" height="10"/>`;
+    if (drawResult) {
+      const plan = BF.planPasses(drawResult.pieces.map((q, i) => ({ uid: -(i + 1), ...q, flip: !!q.flip }))).passOf;
+      const cols = ['var(--p1)', 'var(--p2)', 'var(--p3)', '#7a3cc8', '#0f9b9b'];
+      h += '<g pointer-events="none">' + drawResult.pieces.map((q, i) => `<path fill="${cols[(plan.get(-(i + 1)) || 1) - 1] || '#555'}" fill-opacity=".85" stroke="#fff" stroke-width=".4" d="${BF.pathD(BF.placedPoints({ ...q, flip: !!q.flip }))}"/>`).join('') + '</g>';
+    }
+    g.innerHTML = h;
+    $('dr-place').disabled = !drawResult || !drawResult.pieces.length;
+  }
+  let painting = null;
+  $('dr-grid').addEventListener('pointerdown', (e) => {
+    const c = e.target.closest('[data-i]'); if (!c) return;
+    $('dr-grid').setPointerCapture(e.pointerId);
+    const i = +c.dataset.i; const on = new Set(draw.on);
+    painting = !on.has(i); paint(i);
+  });
+  $('dr-grid').addEventListener('pointermove', (e) => {
+    if (painting === null) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const c = el && el.closest && el.closest('#dr-grid [data-i]'); if (c) paint(+c.dataset.i);
+  });
+  const stopPaint = () => { if (painting !== null) { painting = null; store.set('bf.draw', draw); } };
+  $('dr-grid').addEventListener('pointerup', stopPaint); $('dr-grid').addEventListener('pointercancel', stopPaint);
+  function paint(i) {
+    const on = new Set(draw.on);
+    if (painting === on.has(i)) return;
+    painting ? on.add(i) : on.delete(i);
+    draw.on = [...on]; drawResult = null; $('dr-info').textContent = '';
+    renderDraw();
+  }
+  $('dr-size').onchange = () => {
+    const n = +$('dr-size').value, old = draw.n;
+    draw.on = draw.on.map((i) => [i % old, Math.floor(i / old)]).filter(([x, y]) => x < n && y < n).map(([x, y]) => y * n + x);
+    draw.n = n; drawResult = null; store.set('bf.draw', draw); renderDraw();
+  };
+  $('dr-clear').onclick = () => { draw.on = []; drawResult = null; store.set('bf.draw', draw); renderDraw(); };
+  $('dr-go').onclick = () => {
+    if (!draw.on.length) { $('dr-info').textContent = 'Paint some squares first.'; return; }
+    const n = draw.n, on = new Uint8Array(n * n); for (const i of draw.on) on[i] = 1;
+    const t = BF.solver.targetFromCells(n, n, on, 10);
+    $('dr-info').textContent = 'Working out which pieces fit…';
+    runSolver(t, $('dr-one').checked, (r) => {
+      drawResult = { style: 'tmp' + solveSeq, char: 'drawing', label: 'Your shape', w: n * 10, h: n * 10, pieces: r.pieces, unmatched: [] };
+      $('dr-info').textContent = r.pieces.length ? describe(r) : 'Nothing fits yet: paint bigger areas (pieces are at least 10 × 10 mm).';
+      renderDraw();
+    }, true);
+  };
+  $('dr-place').onclick = () => { if (drawResult) { placeTemplate(drawResult); closeSheets(); } };
 
   /* ---------- sheets ---------- */
   function openSheet(id) { closeSheets(); $(id).hidden = false; }
@@ -505,7 +639,7 @@
   document.addEventListener('click', (e) => {
     if (e.target.matches('[data-close]') || e.target.classList.contains('sheet')) closeSheets();
   });
-  $('btn-letters').onclick = () => { renderLetters(); openSheet('sheet-letters'); };
+  $('btn-letters').onclick = () => { showLib(curLib); openSheet('sheet-letters'); };
   $('btn-preview').onclick = () => {
     openSheet('sheet-preview');
     const slot = $('preview-slot');
@@ -675,7 +809,7 @@
   if (!items().length && !store.get('bf.visited', false)) {
     // first visit: open mid-use with a Slab "B" to play with
     const t = BF.TEMPLATES.find((x) => x.style === 'slab' && x.char === 'B');
-    if (t) { placeTemplate(t); undoStack.length = 0; sel.clear(); }
+    if (t) { placeTemplate(t); undoStack.length = 0; sel.clear(); $('toast').classList.remove('on'); }
     store.set('bf.visited', true);
   }
   changed(true);
