@@ -20,7 +20,7 @@ Press **Make** in the header. Type your words (Enter starts a new line), then pi
 - **colour**: an ink and a second ink from black, vermilion, coral, marigold, green, blue and navy, used as *all in the first ink*, *lines take turns*, *last line in the second ink*, or *two-tone letters* (each letter's pieces split between the two inks, the way you would stamp a T's stem in red and its bar in black);
 - **Echo the last line** repeats it close underneath in the other ink; **Waves** adds one or two rows of wave curves under the words, one half ring per stamping;
 - **Show where pieces meet** draws the hairline of paper left where pieces of one ink touch, as the real stamp prints;
-- one of six borders, or **Shuffle** for six new ones, or **No border**, and the border's ink.
+- one of six borders, or **Shuffle** for six new ones (random borders are checked before you see them: no two stampings overlap, the repeats sit evenly, and the corners are square-ish and in scale with the edge), or **No border**, and the border's ink.
 
 **Surprise me** deals a new style, layout, inks and border for your words. **← Back** and **→** step through what you have seen; **♡ Like** keeps a design in *Your likes* (in this browser), where a tap brings it back and × removes it.
 

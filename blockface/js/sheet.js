@@ -113,6 +113,7 @@
   }
   function border(E, C, box, o, ink) {
     const out = [];
+    let slack = 0; // the most extra room left between repeats on any edge, as a share of one repeat
     const cs = C ? Math.max(C.w, C.h) : 0;
     const T = Math.max(E.h, cs);
     const { x0, y0, x1, y1 } = box;
@@ -131,6 +132,7 @@
       const n = Math.max(0, Math.floor((L + sp) / (E.w + sp) + 1e-6));
       if (!n) return;
       const step = L / n, dir = Math.sign(e.b - e.a);
+      slack = Math.max(slack, (step - (E.w + sp)) / (E.w + sp));
       for (let i = 0; i < n; i++) {
         const t = e.a + dir * step * (i + 0.5);
         const [cx, cy] = e.at(t);
@@ -138,7 +140,7 @@
         out.push(stamp(E, cx, cy, e.angle, mirror, ink, 'edge'));
       }
     });
-    return { stamps: out, T };
+    return { stamps: out, T, slack };
   }
 
   /* ---------- the whole sheet ---------- */
@@ -148,7 +150,7 @@
     const stamps = []; const notes = [];
     const ink = (k) => k;
     let inner = { x0: o.margin, y0: o.margin, x1: W - o.margin, y1: H - o.margin };
-    let shift = null, around = null;
+    let shift = null, around = null, bstats = null;
     if (o.around === 'design') {
       const d = (o.designItems || app.design.items).slice();
       if (!d.length) notes.push('Nothing on the board to frame yet.');
@@ -174,6 +176,7 @@
       if (E) {
         const bd = border(E, C, inner, o, o.bink);
         stamps.push(...bd.stamps);
+        bstats = { slack: bd.slack, eh: E.h, cs: C ? Math.max(C.w, C.h) : 0 };
         R = { x0: inner.x0 + bd.T + 5, y0: inner.y0 + bd.T + 5, x1: inner.x1 - bd.T - 5, y1: inner.y1 - bd.T - 5 };
         if (E.multi || (C && C.multi)) notes.push('The border motif needs passes of its own, so it keeps them instead of one ink.');
       }
@@ -200,7 +203,7 @@
     }
     let n = 0; const keep = [];
     for (const s of stamps) { n += s.pieces.length; if (n > MAX) { notes.push(`Stopped at ${MAX} pieces: use a bigger motif or gap for a sheet this size.`); break; } keep.push(s); }
-    return { W, H, stamps: keep, notes, shift };
+    return { W, H, stamps: keep, notes, shift, bstats };
   }
 
   /* ---------- drawing ---------- */
@@ -369,29 +372,51 @@
     groovy = BF.groovy.all({ big: false, waves: 3, repeats: 4 });
     return groovy.map((t) => 'g:' + t.char).concat((BF.SHAPES || []).filter((x) => x.cat === 'icons').map((x) => 's:' + x.id), BF.PIECES.map((p) => 'p:' + p.id));
   }
+  /* Is a border tidy? No two stampings overlap (touching is fine), the repeats sit evenly
+     (little spare room between them), and the corners are in scale with the edge. */
+  function borderOK(r, minEdges) {
+    const L = layout(Object.assign({}, r, { fill: 'none' }));
+    const bs = L.stamps.filter((st) => st.kind === 'edge' || st.kind === 'corner' || st.kind === 'rule');
+    if (bs.filter((st) => st.kind === 'edge').length < (minEdges || 8)) return false;
+    const S = L.bstats;
+    if (!S || S.slack > 0.35) return false;
+    if (S.cs && (S.cs < S.eh * 0.9 || S.cs > S.eh * 2.2)) return false;
+    const boxes = bs.map((st) => BF.designBounds(st.pieces));
+    for (let i = 0; i < bs.length; i++) {
+      for (let j = i + 1; j < bs.length; j++) {
+        const a = boxes[i], b = boxes[j];
+        if (a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 0.5 || b.y + b.h <= a.y + 0.5) continue;
+        for (const p of bs[i].pieces) for (const q of bs[j].pieces) if (BF.overlapArea(p, q) > 2) return false;
+      }
+    }
+    return true;
+  }
   /* a random border on top of base options: edge motif, turn, spacing, corners, rules and
-     ink, tried until it fits with enough repeats along the edges */
+     ink. Corners mostly come from the edge's own family. Candidates are tried until a
+     few pass borderOK, and one of those is picked. */
   function randomBorder(base, minEdges) {
     const pick = (a) => a[Math.floor(Math.random() * a.length)];
-    const edges = borderChoices(), corners = edges.concat(['same', 'same', 'none']);
+    const edges = borderChoices();
+    // corner motifs that are about as wide as they are tall, so they sit square in the corner
+    const squareish = () => edges.filter((v) => { const M = getMotif(v); return M && Math.abs(M.w - M.h) <= 0.2 * Math.max(M.w, M.h); });
     const before = JSON.stringify(base);
-    let r = Object.assign({}, base);
-    for (let tries = 0; tries < 40; tries++) {
-      r = Object.assign({}, base);
+    const good = []; let fallback = null;
+    for (let tries = 0; tries < 90 && good.length < 4; tries++) {
+      const r = Object.assign({}, base);
       if (r.around === 'off') r.around = 'paper';
       r.edge = pick(edges); r.eturn = pick([0, 90, 180, 270]);
-      r.espace = pick([0, 0, 5, 10]);
-      r.corner = pick(corners);
-      r.mirrorMid = Math.random() < 0.5;
+      r.espace = pick([0, 0, 0, 5, 10]);
+      const u = Math.random();
+      r.corner = u < 0.45 ? 'same' : u < 0.65 ? 'none' : pick(squareish());
+      r.mirrorMid = Math.random() < 0.3;
       r.rules = pick(['none', 'single', 'single', 'double']);
       r.bink = pick([1, 2, 3]);
       const E = getMotif(r.edge, r.eturn);
-      if (!E || E.h > 45 || E.w > 70) continue;
-      const L = layout(r);
-      if (L.stamps.filter((st) => st.kind === 'edge').length < (minEdges || 8) || JSON.stringify(r) === before) continue;
-      break;
+      if (!E || E.h > 45 || E.w > 70 || JSON.stringify(r) === before) continue;
+      if (!fallback && layout(Object.assign({}, r, { fill: 'none' })).stamps.filter((st) => st.kind === 'edge').length >= (minEdges || 8)) fallback = r;
+      if (borderOK(r, minEdges)) good.push(r);
     }
-    return r;
+    return good.length ? pick(good) : fallback || Object.assign({}, base);
   }
   const past = [];
   const keep = () => { past.push(Object.assign({}, o)); if (past.length > 40) past.shift(); $('pb-back').disabled = false; };
@@ -435,5 +460,5 @@
   $('pb-place').onclick = place;
   $('pb-reset').onclick = () => { o = Object.assign({}, DEF); write(); render(); };
   document.addEventListener('keydown', (e) => { if (!$('pb').hidden && e.key === 'Escape') close(); });
-  BF.sheet = { colOf, inkBody, shuffleBorder, surprise, randomBorder, sheetSVG, DEF, open, close, layout, render, get last() { return last; }, get lastSVG() { return lastSVG; }, get opts() { return o; } };
+  BF.sheet = { colOf, inkBody, shuffleBorder, surprise, borderOK, randomBorder, sheetSVG, DEF, open, close, layout, render, get last() { return last; }, get lastSVG() { return lastSVG; }, get opts() { return o; } };
 })();

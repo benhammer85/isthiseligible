@@ -369,6 +369,8 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   await pg.click('#mk-likes [data-unlike="0"]');
   ok(!(await pg.locator('#mk-likes .mk-lk').count()), '× removes a like');
   await pg.evaluate(() => { BF.app.closeSheets(); localStorage.removeItem('bf.make'); localStorage.removeItem('bf.make.likes'); });
+  const tidy = await pg.evaluate(() => { let n = 0; for (let i = 0; i < 15; i++) if (BF.sheet.borderOK(BF.sheet.randomBorder(Object.assign({}, BF.sheet.DEF, { fill: 'none' })))) n++; return n; });
+  ok(tidy === 15, `random borders are tidy: no overlaps, even repeats, corners in scale (${tidy}/15)`);
   // pattern sheet: surprise and back
   await pg.evaluate(() => BF.sheet.open()); await pg.waitForTimeout(300);
   const f0 = await pg.evaluate(() => JSON.stringify(BF.sheet.opts));
