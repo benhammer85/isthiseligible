@@ -1,0 +1,684 @@
+/* BlockFace builder: the editor. Depends on data.js (BF.PIECES, BF.STYLES, BF.TEMPLATES) and geometry.js. */
+(function () {
+  'use strict';
+  const BF = window.BF;
+  const $ = (id) => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  BF.pieceById = Object.fromEntries(BF.PIECES.map((p) => [p.id, p]));
+
+  /* ---------- state ---------- */
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
+  };
+  const opts = Object.assign({ unlimited: false, passes: false, snap: 5, mirror: true, pvPass: 0 }, store.get('bf.opts', {}));
+  let design = store.get('bf.current', null) || { name: '', items: [], refs: [], next: 1, nextGroup: 1 };
+  design.refs = design.refs || []; design.nextGroup = design.nextGroup || 1;
+  let sel = new Set();
+  const undoStack = [];
+  const view = { x: -20, y: -20, s: 6 }; // s = px per mm
+  let analysis = { bad: new Set(), msg: '', ok: true };
+
+  const items = () => design.items;
+  const byUid = (u) => design.items.find((p) => p.uid === u);
+
+  function snapshot() {
+    undoStack.push(JSON.stringify(design));
+    if (undoStack.length > 80) undoStack.shift();
+  }
+  function undo() {
+    const s = undoStack.pop();
+    if (!s) return toast('Nothing to undo');
+    design = JSON.parse(s); sel.clear(); changed();
+  }
+  function persist() { store.set('bf.current', design); store.set('bf.opts', opts); }
+
+  /* ---------- analysis: overlaps, repeated pieces, passes ---------- */
+  function analyse() {
+    const bad = new Set(); const notes = [];
+    const groups = new Map();
+    for (const p of items()) { const g = p.group || 0; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
+    let overlapsAcross = 0;
+    for (const list of groups.values()) {
+      for (const [a, b] of BF.overlaps(list)) {
+        const A = byUid(a), B = byUid(b);
+        if (opts.passes && A.pass !== B.pass) { overlapsAcross++; continue; }
+        bad.add(a); bad.add(b);
+        notes.push(`#${A.piece} and #${B.piece} overlap`);
+      }
+      if (!opts.unlimited) {
+        const seen = new Map();
+        for (const p of list) {
+          const k = p.piece + (opts.passes ? '/' + p.pass : '');
+          if (seen.has(k)) { bad.add(p.uid); bad.add(seen.get(k)); notes.push(`#${p.piece} used twice${opts.passes ? ' in pass ' + p.pass : ''}`); }
+          else seen.set(k, p.uid);
+        }
+      }
+    }
+    // the same piece in two letters is fine (you stamp letters one at a time), so only per-group checks above
+    let msg = '';
+    if (notes.length) {
+      msg = [...new Set(notes)].slice(0, 2).join(' · ') + (opts.passes ? ' · put them in different passes' : ' · try Passes');
+    } else if (overlapsAcross) msg = 'Overlaps are in different passes: fine to stamp';
+    analysis = { bad, msg, ok: !notes.length };
+  }
+
+  /* ---------- board rendering ---------- */
+  const board = $('board');
+  board.innerHTML = `
+    <defs>
+      <pattern id="g10" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" class="gmin"/></pattern>
+      <pattern id="g50" width="50" height="50" patternUnits="userSpaceOnUse"><rect width="50" height="50" fill="url(#g10)"/><path d="M50 0H0V50" fill="none" class="gmaj"/></pattern>
+    </defs>
+    <g id="vp"><rect x="-2000" y="-2000" width="4000" height="4000" fill="url(#g50)" id="gridrect"/><g id="refs"></g><g id="pieces"></g><g id="over"></g></g>`;
+  const vp = $('vp'), gPieces = $('pieces'), gRefs = $('refs'), gOver = $('over');
+
+  function applyView() { vp.setAttribute('transform', `scale(${view.s}) translate(${-view.x} ${-view.y})`); }
+  function toMM(clientX, clientY) {
+    const r = board.getBoundingClientRect();
+    return [(clientX - r.left) / view.s + view.x, (clientY - r.top) / view.s + view.y];
+  }
+
+  function pieceClass(p) {
+    let c = 'pc';
+    if (opts.passes) c += ' p' + p.pass;
+    if (sel.has(p.uid)) c += ' sel';
+    if (analysis.bad.has(p.uid)) c += ' bad';
+    return c;
+  }
+  function renderBoard() {
+    board.classList.toggle('passes', opts.passes);
+    const order = items().slice().sort((a, b) => (sel.has(a.uid) ? 1 : 0) - (sel.has(b.uid) ? 1 : 0));
+    gPieces.innerHTML = order.map((p) => {
+      const b = BF.bounds(p);
+      const label = view.s > 3 ? `<text class="plabel" x="${(b.x + b.w / 2).toFixed(1)}" y="${(b.y + b.h / 2).toFixed(1)}">${p.piece}</text>` : '';
+      return `<path class="${pieceClass(p)}" data-uid="${p.uid}" d="${BF.pathD(BF.placedPoints(p))}"/>${label}`;
+    }).join('');
+    gRefs.innerHTML = design.refs.map((r) => `<path class="ref" d="${BF.pathD(r.pts.map(([x, y]) => [x + r.x, y + r.y]))}"/>`).join('');
+  }
+
+  /* ---------- tray ---------- */
+  function pieceSVG(id, size) {
+    const pc = BF.pieceById[id];
+    const pad = 2, m = Math.max(pc.w, pc.h) + pad * 2;
+    const ox = (m - pc.w) / 2, oy = (m - pc.h) / 2;
+    return `<svg viewBox="0 0 ${m} ${m}" ${size ? `width="${size}" height="${size}"` : ''}><path fill="var(--piece)" d="${BF.pathD(pc.pts.map(([x, y]) => [x + ox, y + oy]))}"/></svg>`;
+  }
+  BF.pieceSVG = pieceSVG;
+  const tray = $('tray-list');
+  tray.innerHTML = BF.PIECES.map((p) => `<div class="tp" data-piece="${p.id}" role="button" tabindex="0" aria-label="Piece ${p.id}, ${esc(p.name)}"><b>${p.id}</b>${pieceSVG(p.id)}<span>${esc(p.size)}</span></div>`).join('');
+  function renderTray() {
+    const used = new Set(items().map((p) => p.piece));
+    for (const el of tray.children) el.classList.toggle('used', !opts.unlimited && used.has(+el.dataset.piece));
+  }
+
+  /* ---------- readouts ---------- */
+  function renderStatus() {
+    const b = BF.designBounds(items());
+    const passes = new Set(items().map((p) => p.pass));
+    $('size').textContent = b ? `${fmt(b.w)} × ${fmt(b.h)} mm · ${items().length} piece${items().length === 1 ? '' : 's'}${opts.passes ? ` · ${passes.size} pass${passes.size === 1 ? '' : 'es'}` : ''}` : 'Empty grid: add pieces below or pick a letter';
+    const w = $('warn');
+    w.hidden = !analysis.msg; w.textContent = analysis.msg; w.classList.toggle('ok', analysis.ok);
+    $('btn-auto').hidden = !opts.passes;
+    $('selbar').hidden = !sel.size;
+    if (sel.size) {
+      const p = byUid([...sel][0]);
+      $('act-pass').textContent = 'Pass ' + (p ? p.pass : 1);
+      $('act-pass').hidden = !opts.passes;
+      $('act-fine').hidden = sel.size !== 1;
+    }
+    // pieces used
+    const counts = new Map();
+    for (const p of items()) counts.set(p.piece, (counts.get(p.piece) || 0) + 1);
+    $('used').innerHTML = [...counts.entries()].sort((a, b) => a[0] - b[0]).map(([id, n]) =>
+      `<li class="${n > 1 ? 'rep' : ''}"><span>#${id} ${esc(BF.pieceById[id].name)}</span><em>${n > 1 ? n + '×' : esc(BF.pieceById[id].size)}</em></li>`).join('') || '<li><em>None yet</em></li>';
+  }
+  const fmt = (v) => (Math.round(v * 10) / 10).toString();
+
+  /* ---------- preview (printed result) ---------- */
+  function previewSVG(forExport) {
+    let list = items();
+    if (opts.pvPass) list = list.filter((p) => p.pass === opts.pvPass);
+    const b = BF.designBounds(list);
+    if (!b) return null;
+    const m = forExport ? 0 : 6;
+    const W = b.w + m * 2, H = b.h + m * 2;
+    const flip = opts.mirror ? `transform="translate(${W} 0) scale(-1 1)"` : '';
+    const body = list.map((p) => `<path d="${BF.pathD(BF.placedPoints(p).map(([x, y]) => [x - b.x + m, y - b.y + m]))}"/>`).join('');
+    return { W, H, svg: `<svg xmlns="http://www.w3.org/2000/svg" ${forExport ? `width="${fmt(W)}mm" height="${fmt(H)}mm"` : ''} viewBox="0 0 ${fmt(W)} ${fmt(H)}"><g fill="#000" ${flip}>${body}</g></svg>` };
+  }
+  function renderPreview() {
+    const r = previewSVG(false);
+    const inner = r ? r.svg.replace('<svg ', '<svg id="preview" ') : '<svg id="preview" viewBox="0 0 10 10"></svg>';
+    const host = $('sheet-preview').hidden ? $('side') : $('preview-slot');
+    const old = $('preview');
+    if (old) old.outerHTML = inner;
+    if (!$('preview')) host.querySelector('.pv-tools')?.insertAdjacentHTML('afterend', inner);
+  }
+
+  function changed(skipSave) {
+    analyse(); renderBoard(); renderTray(); renderStatus(); renderPreview();
+    if (!skipSave) persist();
+  }
+
+  /* ---------- editing actions ---------- */
+  function addPiece(id, x, y, extra) {
+    const pc = BF.pieceById[id];
+    const p = Object.assign({ uid: design.next++, piece: id, x: BF.snapTo(x, opts.snap), y: BF.snapTo(y, opts.snap), rot: 0, flip: false, pass: 1, group: 0 }, extra || {});
+    if (!opts.unlimited && !extra) {
+      // a piece already on the board can only go in again in another pass
+      const usedPasses = new Set(items().filter((q) => q.piece === id && (q.group || 0) === 0).map((q) => q.pass));
+      if (usedPasses.size) {
+        if (!opts.passes) { toast(`Piece #${id} is already on the board. Turn on Unlimited, or Passes to reuse it in a later lift.`); return null; }
+        let k = 1; while (usedPasses.has(k)) k++;
+        if (k > 3) { toast(`Piece #${id} is already in all three passes`); return null; }
+        p.pass = k;
+      }
+    }
+    void pc;
+    design.items.push(p);
+    return p;
+  }
+
+  function centreOfView() {
+    const r = board.getBoundingClientRect();
+    return [view.x + r.width / view.s / 2, view.y + r.height / view.s / 2];
+  }
+
+  function rotateSel(dir, fine) {
+    if (!sel.size) return;
+    snapshot();
+    const list = [...sel].map(byUid).filter(Boolean);
+    if (list.length === 1 || fine) {
+      for (const p of list) {
+        const pc = BF.pieceById[p.piece];
+        let nr;
+        if (fine) {
+          const angs = pc.angles; const cur = BF.norm(p.rot);
+          let i = angs.findIndex((a) => Math.abs(a - cur) < 0.6);
+          if (i < 0) i = 0;
+          nr = angs[(i + (dir > 0 ? 1 : angs.length - 1)) % angs.length];
+        } else nr = BF.norm(p.rot + 90 * dir);
+        Object.assign(p, BF.rotated(p, nr, opts.snap));
+      }
+    } else {
+      // rotate a group about its shared centre
+      const b = BF.designBounds(list); const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+      for (const p of list) {
+        const pb = BF.bounds(p); const px = pb.x + pb.w / 2 - cx, py = pb.y + pb.h / 2 - cy;
+        const nx = dir > 0 ? -py : py, ny = dir > 0 ? px : -px;
+        const nr = BF.norm(p.rot + 90 * dir);
+        const o = BF.orient(BF.pieceById[p.piece], nr, p.flip);
+        Object.assign(p, { rot: nr, x: BF.snapTo(cx + nx - o.w / 2, 0.5), y: BF.snapTo(cy + ny - o.h / 2, 0.5) });
+      }
+    }
+    changed();
+  }
+  function flipSel() {
+    if (!sel.size) return;
+    snapshot();
+    const list = [...sel].map(byUid).filter(Boolean);
+    const b = BF.designBounds(list);
+    for (const p of list) {
+      const pb = BF.bounds(p);
+      // flipping the outline inside its box mirrors it; for a rotated piece the box mirror equals flip + negated angle
+      p.flip = !p.flip; p.rot = BF.norm(-p.rot);
+      const o = BF.orient(BF.pieceById[p.piece], p.rot, p.flip);
+      p.x = list.length > 1 ? b.x + (b.x + b.w - (pb.x + pb.w)) : pb.x + (pb.w - o.w) / 2;
+      p.y = pb.y + (pb.h - o.h) / 2;
+    }
+    changed();
+  }
+  function setPass(k) {
+    if (!sel.size) return;
+    snapshot();
+    for (const u of sel) { const p = byUid(u); if (p) p.pass = k === 'next' ? (p.pass % 3) + 1 : k; }
+    if (!opts.passes) { opts.passes = true; $('opt-passes').checked = true; }
+    changed();
+  }
+  function deleteSel() {
+    if (!sel.size) return;
+    snapshot();
+    const groupsTouched = new Set([...sel].map((u) => byUid(u)?.group).filter(Boolean));
+    design.items = items().filter((p) => !sel.has(p.uid));
+    for (const g of groupsTouched) if (!items().some((p) => p.group === g)) design.refs = design.refs.filter((r) => r.group !== g);
+    sel.clear(); changed();
+  }
+  function duplicateSel() {
+    if (!sel.size) return;
+    snapshot();
+    const fresh = new Set();
+    const g = sel.size > 1 ? design.nextGroup++ : 0;
+    for (const u of sel) {
+      const p = byUid(u); if (!p) continue;
+      const q = Object.assign({}, p, { uid: design.next++, x: p.x + 10, y: p.y + 10, group: g || (opts.unlimited ? p.group : 0) });
+      design.items.push(q); fresh.add(q.uid);
+    }
+    sel = fresh;
+    if (!opts.unlimited) toast('Copies need Unlimited or another kit: they are flagged until moved to another pass');
+    changed();
+  }
+  function autoPasses() {
+    snapshot();
+    const groups = new Map();
+    for (const p of items()) { const g = p.group || 0; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
+    let worst = 1;
+    for (const list of groups.values()) {
+      const plan = BF.planPasses(list);
+      for (const p of list) p.pass = Math.min(3, plan.passOf.get(p.uid));
+      worst = Math.max(worst, plan.count);
+    }
+    changed();
+    toast(worst > 3 ? `Needs ${worst} passes: more than three, so use a second kit` : `Planned ${worst} pass${worst > 1 ? 'es' : ''}`);
+  }
+
+  /* ---------- pointer interaction on the board ---------- */
+  const pointers = new Map();
+  let drag = null; // {kind:'move'|'pan'|'pinch', ...}
+
+  board.addEventListener('pointerdown', (e) => {
+    board.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      if (drag && drag.kind === 'move' && drag.moved) { /* finish move first */ }
+      drag = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), mid: [(a.x + b.x) / 2, (a.y + b.y) / 2], view: Object.assign({}, view) };
+      return;
+    }
+    const t = e.target.closest('[data-uid]');
+    const [mx, my] = toMM(e.clientX, e.clientY);
+    if (t) {
+      const uid = +t.dataset.uid;
+      if (e.shiftKey) { sel.has(uid) ? sel.delete(uid) : sel.add(uid); }
+      else if (!sel.has(uid)) {
+        const p = byUid(uid);
+        // tapping a letter's piece selects the whole letter the first time
+        sel = new Set(p.group && e.detail < 2 && !e.altKey ? items().filter((q) => q.group === p.group).map((q) => q.uid) : [uid]);
+      }
+      const anchor = byUid(uid);
+      drag = { kind: 'move', start: [mx, my], anchor: uid, base: new Map([...sel].map((u) => { const p = byUid(u); return [u, [p.x, p.y]]; })), moved: false, refs: design.refs.filter((r) => anchor.group && r.group === anchor.group).map((r) => [r, r.x, r.y]) };
+      renderBoard(); renderStatus();
+    } else {
+      drag = { kind: 'pan', start: [e.clientX, e.clientY], view: Object.assign({}, view), moved: false };
+    }
+  });
+  board.addEventListener('pointermove', (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!drag) return;
+    if (drag.kind === 'pinch' && pointers.size >= 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const mid = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+      const r = board.getBoundingClientRect();
+      const s = clamp(drag.view.s * d / drag.d, 1, 40);
+      const wx = (drag.mid[0] - r.left) / drag.view.s + drag.view.x, wy = (drag.mid[1] - r.top) / drag.view.s + drag.view.y;
+      view.s = s; view.x = wx - (mid[0] - r.left) / s; view.y = wy - (mid[1] - r.top) / s;
+      applyView(); return;
+    }
+    if (drag.kind === 'pan') {
+      const dx = e.clientX - drag.start[0], dy = e.clientY - drag.start[1];
+      if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+      view.x = drag.view.x - dx / view.s; view.y = drag.view.y - dy / view.s; applyView(); return;
+    }
+    if (drag.kind === 'move') {
+      const [mx, my] = toMM(e.clientX, e.clientY);
+      let dx = mx - drag.start[0], dy = my - drag.start[1];
+      if (!drag.moved && Math.hypot(dx, dy) * view.s < 4) return;
+      if (!drag.moved) { snapshot(); drag.moved = true; }
+      // snap the grabbed piece; the rest of the selection keeps its offsets
+      const [ax, ay] = drag.base.get(drag.anchor);
+      dx = BF.snapTo(ax + dx, opts.snap) - ax; dy = BF.snapTo(ay + dy, opts.snap) - ay;
+      for (const [u, [bx, by]] of drag.base) { const p = byUid(u); p.x = bx + dx; p.y = by + dy; }
+      for (const [r, rx, ry] of drag.refs) { r.x = rx + dx; r.y = ry + dy; }
+      analyse(); renderBoard(); renderStatus();
+    }
+  });
+  const endPointer = (e) => {
+    pointers.delete(e.pointerId);
+    if (!drag) return;
+    if (drag.kind === 'pinch') { if (pointers.size === 0) drag = null; return; }
+    if (drag.kind === 'pan' && !drag.moved && sel.size) { sel.clear(); renderBoard(); renderStatus(); }
+    if (drag.kind === 'move' && drag.moved) changed();
+    drag = null;
+  };
+  board.addEventListener('pointerup', endPointer);
+  board.addEventListener('pointercancel', endPointer);
+  board.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const r = board.getBoundingClientRect();
+    const [wx, wy] = toMM(e.clientX, e.clientY);
+    const s = clamp(view.s * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), 1, 40);
+    view.s = s; view.x = wx - (e.clientX - r.left) / s; view.y = wy - (e.clientY - r.top) / s;
+    applyView(); renderBoard();
+  }, { passive: false });
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  function zoom(f) {
+    const [cx, cy] = centreOfView();
+    const r = board.getBoundingClientRect();
+    view.s = clamp(view.s * f, 1, 40);
+    view.x = cx - r.width / view.s / 2; view.y = cy - r.height / view.s / 2;
+    applyView(); renderBoard();
+  }
+  function fit() {
+    const r = board.getBoundingClientRect();
+    const b = BF.designBounds(items()) || { x: 0, y: 0, w: 80, h: 80 };
+    const pad = 20;
+    view.s = clamp(Math.min(r.width / (b.w + pad * 2), (r.height - 60) / (b.h + pad * 2)), 1, 30);
+    view.x = b.x + b.w / 2 - r.width / view.s / 2; view.y = b.y + b.h / 2 - r.height / view.s / 2;
+    applyView(); renderBoard();
+  }
+
+  /* ---------- tray drag & tap ---------- */
+  let tdrag = null;
+  tray.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest('.tp'); if (!el) return;
+    tdrag = { id: +el.dataset.piece, x0: e.clientX, y0: e.clientY, ghost: null, pid: e.pointerId, el };
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!tdrag || e.pointerId !== tdrag.pid) return;
+    const dx = e.clientX - tdrag.x0, dy = e.clientY - tdrag.y0;
+    if (!tdrag.ghost) {
+      const vertical = Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx);
+      const desktop = e.pointerType === 'mouse' && Math.hypot(dx, dy) > 6;
+      if (!vertical && !desktop) return;
+      const pc = BF.pieceById[tdrag.id];
+      const g = document.createElementNS(NS, 'path');
+      g.setAttribute('class', 'ghost'); g.setAttribute('d', BF.pathD(pc.pts));
+      gOver.appendChild(g); tdrag.ghost = g;
+      try { tdrag.el.setPointerCapture(e.pointerId); } catch (_) { /* fine */ }
+    }
+    const [mx, my] = toMM(e.clientX, e.clientY);
+    const pc = BF.pieceById[tdrag.id];
+    tdrag.at = [BF.snapTo(mx - pc.w / 2, opts.snap), BF.snapTo(my - pc.h / 2, opts.snap)];
+    tdrag.ghost.setAttribute('transform', `translate(${tdrag.at[0]} ${tdrag.at[1]})`);
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (!tdrag || e.pointerId !== tdrag.pid) return;
+    const t = tdrag; tdrag = null;
+    if (t.ghost) {
+      t.ghost.remove();
+      const r = board.getBoundingClientRect();
+      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      if (inside) placeFromTray(t.id, t.at[0], t.at[1]);
+    } else if (Math.hypot(e.clientX - t.x0, e.clientY - t.y0) < 8) {
+      const [cx, cy] = centreOfView(); const pc = BF.pieceById[t.id];
+      placeFromTray(t.id, cx - pc.w / 2, cy - pc.h / 2);
+    }
+  });
+  window.addEventListener('pointercancel', (e) => { if (tdrag && e.pointerId === tdrag.pid) { tdrag.ghost?.remove(); tdrag = null; } });
+  tray.addEventListener('keydown', (e) => {
+    const el = e.target.closest('.tp');
+    if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const [cx, cy] = centreOfView(); placeFromTray(+el.dataset.piece, cx - 10, cy - 10); }
+  });
+  function placeFromTray(id, x, y) {
+    const before = JSON.stringify(design);
+    const p = addPiece(id, x, y);
+    if (!p) return;
+    undoStack.push(before);
+    sel = new Set([p.uid]); changed();
+  }
+
+  /* ---------- letters (templates) ---------- */
+  let curStyle = store.get('bf.style', 'slab');
+  const tplByStyle = (sid) => BF.TEMPLATES.filter((t) => t.style === sid);
+  const feasCache = new Map();
+  function tplItems(t, ox, oy, group) {
+    return t.pieces.map((q, i) => ({ uid: -(i + 1), piece: q.piece, x: q.x + ox, y: q.y + oy, rot: q.rot, flip: !!q.flip, pass: 1, group }));
+  }
+  function tplFeas(t) {
+    const k = t.style + t.char;
+    if (!feasCache.has(k)) feasCache.set(k, BF.feasibility(tplItems(t, 0, 0, 1)));
+    return feasCache.get(k);
+  }
+  function tplSVG(t) {
+    const list = tplItems(t, 0, 0, 1);
+    const b = BF.designBounds(list) || { x: 0, y: 0, w: 10, h: 10 };
+    const W = Math.max(b.w, t.w || 0) + 4, H = Math.max(b.h, t.h || 0) + 4;
+    const plan = tplFeas(t).plan.passOf;
+    const fill = (p) => ['var(--p1)', 'var(--p2)', 'var(--p3)', '#7a3cc8', '#0f9b9b'][(plan.get(p.uid) || 1) - 1] || '#555';
+    return `<svg viewBox="-2 -2 ${W} ${H}">${list.map((p) => `<path fill="${fill(p)}" fill-opacity=".9" stroke="#fff" stroke-width=".4" d="${BF.pathD(BF.placedPoints(p))}"/>`).join('')}${(t.unmatched || []).map((u) => `<path class="ref" d="${BF.pathD(u)}"/>`).join('')}</svg>`;
+  }
+  function tagFor(t) {
+    const f = tplFeas(t);
+    if (t.unmatched && t.unmatched.length) return ['check', 'Check by hand'];
+    if (f.kind === 'one') return ['one', 'One stamp'];
+    if (f.kind === 'passes') return ['passes', `${f.passes} passes`];
+    return ['sets', `${f.passes} passes or 2 kits`];
+  }
+  function renderLetters() {
+    const st = BF.STYLES.find((s) => s.id === curStyle) || BF.STYLES[0];
+    $('style-tabs').innerHTML = BF.STYLES.map((s) => `<button role="tab" data-style="${s.id}" aria-selected="${s.id === st.id}">${esc(s.name)}</button>`).join('');
+    $('style-note').textContent = `${st.name}: type height ${st.height ? st.height + ' mm' : '40 to 70 mm'}. Tap letters to spell a word; each one lands to the right of the last. Colours show the planned passes.`;
+    $('gallery').innerHTML = tplByStyle(st.id).map((t) => {
+      const [k, label] = tagFor(t);
+      return `<button class="gl" data-char="${esc(t.char)}" aria-label="${esc(st.name)} ${esc(t.char)}">${tplSVG(t)}<span class="ch">${esc(t.char)}</span><span class="tag ${k}">${label}</span></button>`;
+    }).join('');
+    const bad = BF.TEMPLATES.filter((t) => t.unmatched && t.unmatched.length);
+    $('unmatched').innerHTML = bad.length
+      ? '<p>Parts of these outlines did not match any of the 24 pieces. They show as dashed outlines: fill them in by hand.</p><p>' +
+        BF.STYLES.map((s) => { const l = bad.filter((t) => t.style === s.id).map((t) => esc(t.char)); return l.length ? `<strong>${esc(s.name)}:</strong> ${l.join(' ')}` : ''; }).filter(Boolean).join('<br>') + '</p>'
+      : '<p>Every letter matched.</p>';
+  }
+  $('style-tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-style]'); if (!b) return;
+    curStyle = b.dataset.style; store.set('bf.style', curStyle); renderLetters();
+  });
+  $('gallery').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-char]'); if (!b) return;
+    const t = tplByStyle(curStyle).find((x) => x.char === b.dataset.char);
+    placeTemplate(t);
+    closeSheets();
+  });
+  function placeTemplate(t) {
+    snapshot();
+    const b = BF.designBounds(items());
+    const ox = b ? BF.snapTo(b.x + b.w + 10, 10) : 0;
+    const oy = b ? BF.snapTo(b.y, 10) : 0;
+    const g = design.nextGroup++;
+    const list = tplItems(t, ox, oy, g);
+    const plan = BF.planPasses(list);
+    const fresh = new Set();
+    for (const p of list) {
+      p.pass = Math.min(3, plan.passOf.get(p.uid));
+      p.uid = design.next++; fresh.add(p.uid); design.items.push(p);
+    }
+    for (const u of t.unmatched || []) design.refs.push({ group: g, x: ox, y: oy, pts: u });
+    if (plan.count > 1 && !opts.passes) { opts.passes = true; $('opt-passes').checked = true; }
+    sel = fresh;
+    changed(); fit();
+    toast(`${t.char} placed: ${list.length} pieces${plan.count > 1 ? `, ${plan.count} passes` : ''}`);
+  }
+  BF.placeTemplate = placeTemplate;
+
+  /* ---------- sheets ---------- */
+  function openSheet(id) { closeSheets(); $(id).hidden = false; }
+  function closeSheets() {
+    document.querySelectorAll('.sheet').forEach((s) => (s.hidden = true));
+    // move the preview back to the side panel
+    const pv = $('preview'); const tools = document.querySelector('.pv-tools');
+    if (tools && tools.parentElement !== $('side')) { $('side').insertBefore(tools, $('side').children[1]); }
+    if (pv && pv.parentElement !== $('side')) tools.after(pv);
+  }
+  document.addEventListener('click', (e) => {
+    if (e.target.matches('[data-close]') || e.target.classList.contains('sheet')) closeSheets();
+  });
+  $('btn-letters').onclick = () => { renderLetters(); openSheet('sheet-letters'); };
+  $('btn-preview').onclick = () => {
+    openSheet('sheet-preview');
+    const slot = $('preview-slot');
+    slot.appendChild(document.querySelector('.pv-tools'));
+    slot.appendChild($('preview'));
+  };
+  $('btn-menu').onclick = () => { $('design-name').value = design.name || ''; renderSaved(); openSheet('sheet-menu'); };
+
+  /* ---------- save / load ---------- */
+  function renderSaved() {
+    const all = store.get('bf.designs', {});
+    const names = Object.keys(all).sort();
+    $('saved').innerHTML = names.length ? names.map((n) => `<div class="it"><span>${esc(n)} <small class="note">${all[n].items.length} pieces</small></span><button data-load="${esc(n)}">Open</button><button data-del="${esc(n)}" class="danger">Delete</button></div>`).join('') : '<p class="note">Saved designs appear here. They stay in this browser.</p>';
+  }
+  $('btn-save').onclick = () => {
+    const n = $('design-name').value.trim() || 'Design ' + new Date().toLocaleDateString();
+    design.name = n;
+    const all = store.get('bf.designs', {}); all[n] = JSON.parse(JSON.stringify(design)); store.set('bf.designs', all);
+    persist(); renderSaved(); toast(`Saved “${n}”`);
+  };
+  $('saved').addEventListener('click', (e) => {
+    const l = e.target.closest('[data-load]'), d = e.target.closest('[data-del]');
+    const all = store.get('bf.designs', {});
+    if (l) { snapshot(); design = JSON.parse(JSON.stringify(all[l.dataset.load])); design.refs = design.refs || []; sel.clear(); changed(); closeSheets(); fit(); }
+    if (d) { delete all[d.dataset.del]; store.set('bf.designs', all); renderSaved(); }
+  });
+  $('btn-clear').onclick = () => { if (!items().length) return; snapshot(); design.items = []; design.refs = []; sel.clear(); changed(); closeSheets(); toast('Board cleared. Undo brings it back.'); };
+
+  function validDesign(d) {
+    if (!d || !Array.isArray(d.items)) return null;
+    const out = { name: String(d.name || ''), items: [], refs: [], next: 1, nextGroup: 1 };
+    for (const p of d.items) {
+      const id = +p.piece; if (!BF.pieceById[id]) continue;
+      out.items.push({ uid: out.next++, piece: id, x: +p.x || 0, y: +p.y || 0, rot: BF.norm(+p.rot || 0), flip: !!p.flip, pass: [1, 2, 3].includes(+p.pass) ? +p.pass : 1, group: +p.group || 0 });
+    }
+    for (const r of d.refs || []) if (Array.isArray(r.pts)) out.refs.push({ group: +r.group || 0, x: +r.x || 0, y: +r.y || 0, pts: r.pts.map(([x, y]) => [+x, +y]) });
+    out.nextGroup = Math.max(1, ...out.items.map((p) => p.group + 1));
+    return out;
+  }
+  $('im-json').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const d = validDesign(JSON.parse(await f.text()));
+      if (!d) throw new Error('bad');
+      snapshot(); design = d; sel.clear(); changed(); closeSheets(); fit(); toast(`Imported ${d.items.length} pieces`);
+    } catch (err) { toast('That file is not a BlockFace design'); }
+    e.target.value = '';
+  };
+
+  /* ---------- export ---------- */
+  function exportName(ext) { return (design.name || 'blockface').replace(/[^\w-]+/g, '_') + '.' + ext; }
+  function showExport(title, blob, ext, text, imgURL) {
+    const url = URL.createObjectURL(blob);
+    $('ex-title').textContent = title;
+    $('ex-body').innerHTML = `${imgURL ? `<img alt="Export preview" src="${imgURL}">` : ''}
+      <div class="row wrap"><a id="ex-dl" href="${url}" download="${exportName(ext)}"><button>Download ${ext.toUpperCase()}</button></a>${text ? '<button id="ex-copy">Copy</button>' : ''}</div>
+      ${text ? `<textarea readonly id="ex-text">${esc(text)}</textarea>` : '<p class="note">On a phone, press and hold the image to save it.</p>'}`;
+    if (text) $('ex-copy').onclick = () => navigator.clipboard.writeText(text).then(() => toast('Copied'), () => toast('Copy was blocked: select the text instead'));
+    openSheet('sheet-export');
+    BF.lastExport = { title, ext, size: blob.size, text };
+  }
+  $('ex-svg').onclick = () => {
+    const r = previewSVG(true); if (!r) return toast('Nothing to export yet');
+    const text = '<?xml version="1.0" encoding="UTF-8"?>\n' + r.svg;
+    const blob = new Blob([text], { type: 'image/svg+xml' });
+    showExport(`SVG · ${fmt(r.W)} × ${fmt(r.H)} mm`, blob, 'svg', text, URL.createObjectURL(blob));
+  };
+  $('ex-json').onclick = () => {
+    const text = JSON.stringify({ app: 'blockface', version: 1, name: design.name, items: items().map(({ piece, x, y, rot, flip, pass, group }) => ({ piece, x, y, rot, flip, pass, group })), refs: design.refs }, null, 1);
+    showExport('Design JSON', new Blob([text], { type: 'application/json' }), 'json', text);
+  };
+  $('ex-png').onclick = async () => {
+    const r = previewSVG(true); if (!r) return toast('Nothing to export yet');
+    const blob = await pngBlob(r, 300);
+    showExport(`PNG · ${fmt(r.W)} × ${fmt(r.H)} mm at 300 dpi`, blob, 'png', null, URL.createObjectURL(blob));
+  };
+  async function pngBlob(r, dpi) {
+    const ppm = dpi / 25.4;
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(r.W * ppm)); c.height = Math.max(1, Math.round(r.H * ppm));
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.scale(ppm, ppm);
+    if (opts.mirror) { ctx.translate(r.W, 0); ctx.scale(-1, 1); }
+    ctx.fillStyle = '#000';
+    let list = items(); if (opts.pvPass) list = list.filter((p) => p.pass === opts.pvPass);
+    const b = BF.designBounds(list);
+    for (const p of list) {
+      ctx.beginPath();
+      BF.placedPoints(p).forEach(([x, y], i) => (i ? ctx.lineTo(x - b.x, y - b.y) : ctx.moveTo(x - b.x, y - b.y)));
+      ctx.closePath(); ctx.fill();
+    }
+    const raw = await new Promise((res) => c.toBlob(res, 'image/png'));
+    return withPhys(new Uint8Array(await raw.arrayBuffer()), Math.round(ppm * 1000));
+  }
+  /* add a pHYs chunk so the PNG prints at true size */
+  const crcTable = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(bytes) { let c = 0xffffffff; for (const b of bytes) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+  function withPhys(png, ppmetre) {
+    const chunk = new Uint8Array(21); const dv = new DataView(chunk.buffer);
+    dv.setUint32(0, 9); chunk.set([0x70, 0x48, 0x59, 0x73], 4); dv.setUint32(8, ppmetre); dv.setUint32(12, ppmetre); chunk[16] = 1;
+    dv.setUint32(17, crc32(chunk.subarray(4, 17)));
+    const at = 8 + 25; // after signature + IHDR
+    const out = new Uint8Array(png.length + 21);
+    out.set(png.subarray(0, at)); out.set(chunk, at); out.set(png.subarray(at), at + 21);
+    return new Blob([out], { type: 'image/png' });
+  }
+  BF.pngBlob = pngBlob;
+
+  /* ---------- toolbar + options ---------- */
+  $('act-rot').onclick = () => rotateSel(1);
+  $('act-fine').onclick = () => rotateSel(1, true);
+  $('act-flip').onclick = flipSel;
+  $('act-pass').onclick = () => setPass('next');
+  $('act-del').onclick = deleteSel;
+  $('act-dup').onclick = duplicateSel;
+  $('btn-undo').onclick = undo;
+  $('btn-auto').onclick = autoPasses;
+  $('z-in').onclick = () => zoom(1.3);
+  $('z-out').onclick = () => zoom(1 / 1.3);
+  $('z-fit').onclick = fit;
+  const bindOpt = (id, key, conv) => {
+    const el = $(id);
+    if (el.type === 'checkbox') el.checked = !!opts[key]; else el.value = String(opts[key]);
+    el.onchange = () => { opts[key] = el.type === 'checkbox' ? el.checked : conv(el.value); changed(); };
+  };
+  bindOpt('opt-unlimited', 'unlimited');
+  bindOpt('opt-passes', 'passes');
+  bindOpt('opt-mirror', 'mirror');
+  bindOpt('pv-pass', 'pvPass', Number);
+  bindOpt('opt-snap', 'snap', Number);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target.matches('input,textarea,select') || !$('build').hidden) return;
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); undo(); return; }
+    if (e.ctrlKey || e.metaKey) return;
+    if (k === 'r') rotateSel(e.shiftKey ? -1 : 1, e.altKey);
+    else if (k === 'a' && sel.size) rotateSel(1, true);
+    else if (k === 'f') flipSel();
+    else if (k === 'p') setPass('next');
+    else if (['1', '2', '3'].includes(k)) setPass(+k);
+    else if (k === 'd') duplicateSel();
+    else if (k === 'delete' || k === 'backspace') { e.preventDefault(); deleteSel(); }
+    else if (k === 'escape') { closeSheets(); sel.clear(); renderBoard(); renderStatus(); }
+    else if (k.startsWith('arrow') && sel.size) {
+      e.preventDefault(); snapshot();
+      const st = e.shiftKey ? 10 : opts.snap;
+      const [dx, dy] = { arrowleft: [-st, 0], arrowright: [st, 0], arrowup: [0, -st], arrowdown: [0, st] }[k];
+      for (const u of sel) { const p = byUid(u); p.x += dx; p.y += dy; }
+      changed();
+    }
+  });
+
+  let toastT;
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
+
+  /* ---------- API for build.js and tests ---------- */
+  BF.app = {
+    get design() { return design; }, get opts() { return opts; }, get sel() { return sel; }, get view() { return view; },
+    analysis: () => analysis, changed, addPiece, rotateSel, flipSel, setPass, autoPasses, undo, fit, toast, previewSVG, validDesign,
+    select(uids) { sel = new Set(uids); renderBoard(); renderStatus(); },
+    load(d) { design = validDesign(d); sel.clear(); changed(); fit(); },
+  };
+
+  /* ---------- start ---------- */
+  if (!items().length && !store.get('bf.visited', false)) {
+    // first visit: open mid-use with a Slab "B" to play with
+    const t = BF.TEMPLATES.find((x) => x.style === 'slab' && x.char === 'B');
+    if (t) { placeTemplate(t); undoStack.length = 0; sel.clear(); }
+    store.set('bf.visited', true);
+  }
+  changed(true);
+  requestAnimationFrame(fit);
+  window.addEventListener('resize', () => { applyView(); });
+})();

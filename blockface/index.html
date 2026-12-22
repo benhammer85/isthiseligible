@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>BlockFace builder</title>
+<meta name="claude:search" content="A builder for the BlockFace modular stamp kit: drag its 24 rubber-stamp pieces onto a 10 mm grid to make letters and shapes, rotate and flip them, split them into stamping passes and preview the printed result. Includes letter templates traced from the kit's TypeBook and a step-by-step build guide with a 3D view, in the style of a toy-brick instructions app.">
+<meta name="theme-color" content="#e01e2c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header id="top">
+  <h1>BlockFace</h1>
+  <nav>
+    <button id="btn-letters" class="primary">Letters</button>
+    <button id="btn-build">Build</button>
+    <button id="btn-preview">Print</button>
+    <button id="btn-menu" aria-label="Menu">Menu</button>
+  </nav>
+</header>
+
+<main id="main">
+  <aside id="tray" aria-label="Pieces">
+    <div class="tray-head">
+      <strong>Pieces</strong>
+      <label class="switch"><input type="checkbox" id="opt-unlimited"> Unlimited</label>
+    </div>
+    <div id="tray-list"></div>
+  </aside>
+
+  <section id="stage">
+    <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div id="selbar" hidden>
+      <button id="act-rot" title="Rotate 90° (R)">Rotate</button>
+      <button id="act-fine" title="Next angle for slanted pieces (Shift+R)">Angle</button>
+      <button id="act-flip" title="Flip (F)">Flip</button>
+      <button id="act-pass" title="Pass (P or 1-3)">Pass 1</button>
+      <button id="act-dup" title="Duplicate (D)">Copy</button>
+      <button id="act-del" title="Delete (Del)">Delete</button>
+    </div>
+    <div id="zoom">
+      <button id="z-in" aria-label="Zoom in">+</button>
+      <button id="z-out" aria-label="Zoom out">−</button>
+      <button id="z-fit" aria-label="Fit design">Fit</button>
+    </div>
+    <div id="status">
+      <span id="size">Empty grid</span>
+      <label class="switch"><input type="checkbox" id="opt-passes"> Passes</label>
+      <button id="btn-auto" hidden>Auto passes</button>
+      <button id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
+      <span id="warn" hidden></span>
+    </div>
+  </section>
+
+  <aside id="side">
+    <h2>Printed result</h2>
+    <div class="pv-tools">
+      <label class="switch"><input type="checkbox" id="opt-mirror" checked> Mirror</label>
+      <select id="pv-pass" aria-label="Show pass"><option value="0">All passes</option><option value="1">Pass 1</option><option value="2">Pass 2</option><option value="3">Pass 3</option></select>
+    </div>
+    <svg id="preview" xmlns="http://www.w3.org/2000/svg"></svg>
+    <h2>Pieces used</h2>
+    <ul id="used"></ul>
+  </aside>
+</main>
+
+<!-- sheets -->
+<div id="sheet-letters" class="sheet" hidden>
+  <div class="sheet-card wide">
+    <div class="sheet-head"><h2>Letters from the TypeBook</h2><button class="close" data-close>Close</button></div>
+    <div id="style-tabs" class="tabs"></div>
+    <p id="style-note" class="note"></p>
+    <div id="gallery"></div>
+    <details id="unmatched-box"><summary>Letters that need checking</summary><div id="unmatched"></div></details>
+  </div>
+</div>
+
+<div id="sheet-preview" class="sheet" hidden>
+  <div class="sheet-card">
+    <div class="sheet-head"><h2>Printed result</h2><button class="close" data-close>Close</button></div>
+    <div id="preview-slot"></div>
+  </div>
+</div>
+
+<div id="sheet-menu" class="sheet" hidden>
+  <div class="sheet-card">
+    <div class="sheet-head"><h2>Design</h2><button class="close" data-close>Close</button></div>
+    <div class="row">
+      <input id="design-name" placeholder="Design name" aria-label="Design name">
+      <button id="btn-save" class="primary">Save</button>
+    </div>
+    <div id="saved"></div>
+    <h3>Export at 1:1</h3>
+    <div class="row wrap">
+      <button id="ex-png">PNG</button>
+      <button id="ex-svg">SVG</button>
+      <button id="ex-json">JSON</button>
+      <label class="filebtn">Import JSON<input type="file" id="im-json" accept=".json,application/json"></label>
+    </div>
+    <p class="note">Exports follow the preview: mirror and pass choice as set there. PNG is 300 dpi and prints at true size.</p>
+    <h3>Grid</h3>
+    <div class="row wrap">
+      <label>Snap
+        <select id="opt-snap"><option value="10">10 mm</option><option value="5" selected>5 mm</option><option value="1">1 mm</option></select>
+      </label>
+      <button id="btn-clear" class="danger">Clear board</button>
+    </div>
+    <h3>About</h3>
+    <p class="note">Pieces from the BlockFace laser-cut file and letters from the BlockFace TypeBook by Will Mower and the Open Press Project, CC BY-NC-SA 4.0.</p>
+  </div>
+</div>
+
+<div id="sheet-export" class="sheet" hidden>
+  <div class="sheet-card">
+    <div class="sheet-head"><h2 id="ex-title">Export</h2><button class="close" data-close>Close</button></div>
+    <div id="ex-body"></div>
+  </div>
+</div>
+
+<!-- LEGO-style build guide -->
+<div id="build" hidden>
+  <div id="b-top">
+    <button id="b-close">Done</button>
+    <div id="b-progress"><div id="b-bar"></div></div>
+    <span id="b-count"></span>
+  </div>
+  <div id="b-stage">
+    <canvas id="b-3d"></canvas>
+    <div id="b-callout"></div>
+    <div id="b-msg"></div>
+  </div>
+  <div id="b-nav">
+    <button id="b-prev" aria-label="Previous step">Back</button>
+    <button id="b-view">2D</button>
+    <button id="b-next" class="primary" aria-label="Next step">Next</button>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/data.js"></script>
+<script src="js/geometry.js"></script>
+<script src="js/view3d.js"></script>
+<script src="js/app.js"></script>
+<script src="js/build.js"></script>
+<script>
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>

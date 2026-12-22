@@ -1,0 +1,120 @@
+# BlockFace builder
+
+A web app for designing letters and shapes with the BlockFace modular stamp kit. You drag the kit's 24 pieces onto a 10 mm grid, split a design into stamping passes, and preview the print. A step-by-step build guide, with a 3D view, walks you through putting each letter together.
+
+It is plain HTML, CSS and JavaScript. There is no build step and no server.
+
+## Run it
+
+- **On a computer:** open `index.html` in a browser. Everything works from the file, except the offline/home-screen install, which needs a web address.
+- **On a phone:** the folder has to be served from a web address, for example GitHub Pages, Netlify, or any static host. Open that address on the phone and choose *Add to Home Screen*. It then opens like an app and works offline.
+- **Locally with a server:** run `python3 -m http.server` in this folder and open `http://localhost:8000`.
+
+## Using it
+
+| Do this | Mouse / keyboard | Touch |
+| --- | --- | --- |
+| Add a piece | Drag it from the tray, or click it to drop it in the middle | Tap it, or drag it upward out of the tray |
+| Move | Drag (snaps to 5 mm; change it under Menu → Grid) | Drag |
+| Rotate 90° | `R` (`Shift+R` turns the other way) | Rotate |
+| Step through angles (45° steps, plus the angles where a slanted piece's edges line up with the grid) | `A` | Angle |
+| Flip horizontally | `F` | Flip |
+| Choose the pass | `1` `2` `3`, or `P` to cycle | Pass |
+| Copy / delete | `D` / `Delete` | Copy / Delete |
+| Nudge | Arrow keys (`Shift` for 10 mm) | |
+| Undo | `Ctrl+Z` | Undo |
+| Pan / zoom | Drag the empty grid / mouse wheel | Drag / pinch |
+
+- **One of each.** Each of the 24 pieces is a different shape, so a piece that is on the board turns grey in the tray. Turn on **Unlimited** for sketching. With **Passes** on, adding a piece that is already in use puts the copy in the next pass, because you can lift and reuse it.
+- **Overlaps.** Overlapping pieces, or the same piece used twice, are outlined and named in a warning. If the overlapping pieces are in different passes, the warning turns into a note that the design is fine to stamp. **Auto passes** splits a design into as few passes as possible.
+- **Printed result.** This shows the design in solid black. It is mirrored by default, because a stamp prints the mirror image of its plate. You can show one pass at a time.
+- **Letters.** These are the 216 letters and numbers from the TypeBook, in six styles. Tap letters one after another to spell a word: each one lands 10 mm to the right of the last. Every letter remembers its group, so reusing a piece in a different letter is not flagged, because you stamp one letter at a time. The label under each letter says *One stamp*, *2 passes* or *3 passes*. *N passes or 2 kits* means it needs more than three passes with one kit.
+- **Build.** This opens a step-by-step guide in the style of a brick-building instructions app:
+  1. A parts list.
+  2. One piece per step, with a callout showing the part, its angle and its pass, and the new piece dropping into place.
+  3. "Ink and stamp" steps at the end of each pass, where earlier passes show as ink on the paper.
+  4. A finished print at the end.
+
+  Drag to orbit the 3D view, pinch or scroll to zoom, and use the 2D button for a flat top view.
+- **Menu.** Save designs in the browser, export at 1:1, import a design from JSON, or clear the board.
+  - **SVG:** sized in millimetres.
+  - **PNG:** 300 dpi, with the resolution stored in the file, so it prints at true size.
+  - **JSON:** the design file, which you can import again.
+
+  Exports match the preview's mirror and pass settings.
+
+## Where the data comes from
+
+`js/data.js` is generated; don't edit it by hand.
+
+- **Pieces:** the 24 outlines are read from `source/BlockFace_lasercut.dxf`. That's the same file as the SVG on Printables, as a DXF. The outlines are flattened to points every 0.02 mm and moved so each one starts at its own top-left corner.
+- **Letters:** the TypeBook's diagram pages hold each letter's piece outlines as vector paths. `tools/match.py` does this for every closed outline:
+  1. Finds the page scale.
+  2. Compares the outline with every piece in every orientation: 45° steps, flipped and unflipped, plus the angles that make a slanted piece's edges horizontal. For example, the thin slanted bars are used at 26.57°.
+  3. Keeps the best match if it covers at least 85% of the shape. Two outlines that are really two pieces drawn as one are split into a pair of pieces.
+  4. Snaps positions to the 5 mm grid when they sit within 1.5 mm of it.
+
+  The Slab B, for example, comes out exactly 50 × 60 mm, matching the TypeBook's 60 mm type height.
+
+### Letters to check by hand
+
+The tools matched 838 pieces across 216 letters. Four letters have parts that no single piece matches. They show as dashed outlines when you place them, and under *Letters that need checking* in the Letters sheet:
+
+- Standard **W** and Curved **W**: the lower V shapes are narrower than the kit's V piece.
+- Slab **K**: a small corner of the upper arm.
+- Lowercase **s**: the two halves of the s.
+
+Every other letter matched, but a match only means the outline fits a real piece. Some letters may still deserve a look against the book.
+
+### Rebuild the data
+
+```bash
+pip install ezdxf svgelements shapely pillow   # and poppler-utils for pdftocairo
+tools/make_data.sh path/to/BLOCKFACE_-_TYPEBOOK.pdf
+```
+
+The TypeBook is at https://cdn.shopify.com/s/files/1/0321/4042/7399/files/BLOCKFACE_-_TYPEBOOK.pdf. The script also writes check images, `gallery_<style>.png`, to a temporary folder.
+
+## Tests
+
+`tests/e2e.cjs` drives the app in Chromium with Playwright, on a laptop-sized window and an iPhone 13 viewport:
+
+```bash
+node tests/e2e.cjs
+```
+
+It checks:
+
+- snapping of drops and moves at 5 mm and 10 mm
+- rotation and flipping
+- the slanted-bar angles
+- the one-of-each limit and Unlimited
+- overlap warnings and Auto passes
+- the size readout
+- the preview mirror
+- SVG and PNG size at 1:1, including the PNG's 300 dpi chunk
+- save and load
+- JSON round trip and bad-file handling
+- undo
+- the 216-letter gallery and spelling a word
+- the build guide
+- the phone layout and touch controls
+
+## Files
+
+```
+index.html            page and layout
+css/app.css           styles (phone first; three columns from 900 px)
+js/data.js            generated pieces and letter templates
+js/geometry.js        piece transforms, overlaps, pass planning
+js/app.js             the editor
+js/view3d.js          small canvas 3D renderer for the build guide
+js/build.js           step-by-step build guide
+sw.js, manifest.webmanifest, icons/   home-screen install and offline cache
+tools/                DXF and TypeBook extraction (Python)
+tests/e2e.cjs         Playwright checks
+```
+
+## Credits
+
+BlockFace was designed by Will Mower and is made by the Open Press Project. The piece outlines and the TypeBook letters are theirs, under CC BY-NC-SA 4.0: https://www.printables.com/model/554672-blockface-modular-stamp-kit. This app is for personal, non-commercial use under the same licence.

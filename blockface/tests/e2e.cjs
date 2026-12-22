@@ -1,0 +1,207 @@
+const { chromium, devices } = require('playwright');
+const url = 'file://' + require('path').resolve(__dirname, '../index.html');
+let pass = 0, fail = 0;
+const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 1366, height: 800 } });
+  const pg = await ctx.newPage();
+  const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
+  await pg.goto(url); await pg.waitForTimeout(300);
+  // start from an empty board
+  await pg.evaluate(() => { BF.app.load({ items: [] }); });
+  const st = () => pg.evaluate(() => BF.app.design.items.map((p) => ({ ...p })));
+
+  // --- drag from tray onto the board, snapping (5 mm default)
+  const tile = pg.locator('.tp[data-piece="8"]');
+  const tb = await tile.boundingBox();
+  const bb = await pg.locator('#board').boundingBox();
+  await pg.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2); await pg.mouse.down();
+  await pg.mouse.move(bb.x + 300, bb.y + 250, { steps: 8 }); await pg.mouse.move(bb.x + 313, bb.y + 257, { steps: 3 }); await pg.mouse.up();
+  let s = await st();
+  ok(s.length === 1 && s[0].piece === 8, 'drag from tray places piece #8');
+  ok(s[0].x % 5 === 0 && s[0].y % 5 === 0, `drop snaps to 5 mm grid (x=${s[0].x}, y=${s[0].y})`);
+  ok(await pg.locator('.tp[data-piece="8"]').evaluate((e) => e.classList.contains('used')), 'used piece greys out in tray');
+
+  // --- move an existing piece by an odd amount
+  const el = pg.locator('#pieces path[data-uid]').first(); const eb = await el.boundingBox();
+  const vs = await pg.evaluate(() => BF.app.view.s);
+  await pg.mouse.move(eb.x + eb.width / 2, eb.y + eb.height / 2); await pg.mouse.down();
+  await pg.mouse.move(eb.x + eb.width / 2 + 23.3 * vs / 1, eb.y + eb.height / 2 + 7.2 * vs, { steps: 10 }); await pg.mouse.up();
+  const s2 = await st();
+  ok(s2[0].x - s[0].x === 25 && s2[0].y - s[0].y === 5, `drag by 23.3/7.2 mm snaps to 25/5 mm (got ${s2[0].x - s[0].x}/${s2[0].y - s[0].y})`);
+  await pg.selectOption('#opt-snap', '10').catch(() => {});
+  await pg.evaluate(() => { BF.app.opts.snap = 10; });
+  await pg.mouse.move(eb.x + eb.width / 2 + 23.3 * vs, eb.y + eb.height / 2 + 7.2 * vs); await pg.mouse.down();
+  await pg.mouse.move(eb.x + eb.width / 2 + 37 * vs, eb.y + eb.height / 2 + 7.2 * vs, { steps: 6 }); await pg.mouse.up();
+  const s3 = await st();
+  ok(s3[0].x % 10 === 0, `10 mm snap setting lands on 10 mm (x=${s3[0].x})`);
+  await pg.evaluate(() => { BF.app.opts.snap = 5; });
+
+  // --- rotation with R, about the centre, staying on grid
+  await pg.evaluate(() => BF.app.select([BF.app.design.items[0].uid]));
+  const bounds = () => pg.evaluate(() => BF.bounds(BF.app.design.items[0]));
+  const b0 = await bounds();
+  await pg.keyboard.press('r');
+  const b1 = await bounds(); const r1 = (await st())[0].rot;
+  ok(r1 === 90 && Math.abs(b1.w - b0.h) < 0.05 && Math.abs(b1.h - b0.w) < 0.05, `R rotates 90° and swaps the box (${b0.w}×${b0.h} -> ${b1.w.toFixed(1)}×${b1.h.toFixed(1)})`);
+  ok(b1.x % 5 === 0 && b1.y % 5 === 0, 'rotated piece stays on the grid');
+  for (let i = 0; i < 3; i++) await pg.keyboard.press('r');
+  const b4 = await bounds();
+  ok((await st())[0].rot === 0 && b4.x === b0.x && b4.y === b0.y, 'four Rs return to the start position');
+  await pg.keyboard.press('Shift+R');
+  ok((await st())[0].rot === 270, 'Shift+R rotates the other way');
+  await pg.keyboard.press('r');
+
+  // --- flip
+  const pts0 = await pg.evaluate(() => JSON.stringify(BF.placedPoints(BF.app.design.items[0])));
+  await pg.evaluate(() => { BF.app.load({ items: [{ piece: 16, x: 0, y: 0 }] }); BF.app.select([BF.app.design.items[0].uid]); });
+  const hook0 = await pg.evaluate(() => BF.placedPoints(BF.app.design.items[0]));
+  await pg.keyboard.press('f');
+  const hook1 = await pg.evaluate(() => BF.placedPoints(BF.app.design.items[0]));
+  const mirrored = hook0.every(([x, y]) => hook1.some(([u, v]) => Math.abs(u - (20 - x)) < 0.05 && Math.abs(v - y) < 0.05));
+  ok(mirrored, 'F mirrors the hook piece left-right in place');
+  await pg.keyboard.press('r'); await pg.keyboard.press('f');
+  const hook2 = await pg.evaluate(() => { const p = BF.app.design.items[0]; return { rot: p.rot, flip: p.flip }; });
+  ok(hook2.rot === 270 && hook2.flip === false, 'flip after rotate gives the mirror image (rot 90 -> 270)');
+  void pts0;
+
+  // --- angle steps for a slanted bar
+  await pg.evaluate(() => { BF.app.load({ items: [{ piece: 21, x: 0, y: 0 }] }); BF.app.select([BF.app.design.items[0].uid]); });
+  const angs = [];
+  for (let i = 0; i < 3; i++) { await pg.click('#act-fine'); angs.push((await st())[0].rot); }
+  ok(angs.some((a) => Math.abs(a - 26.57) < 0.1), `Angle steps through the bar's slant angle (${angs.join(', ')})`);
+
+  // --- one-of-each limit and unlimited
+  await pg.evaluate(() => BF.app.load({ items: [] }));
+  await pg.uncheck('#opt-passes'); await pg.click('.tp[data-piece="5"]'); await pg.click('.tp[data-piece="5"]');
+  ok((await st()).length === 1, 'second copy of a piece is refused');
+  ok((await pg.textContent('#toast')).includes('already on the board'), 'and the user is told why');
+  await pg.check('#opt-unlimited'); await pg.click('.tp[data-piece="5"]');
+  ok((await st()).length === 2, 'Unlimited allows copies');
+  ok(!(await pg.locator('.tp[data-piece="5"]').evaluate((e) => e.classList.contains('used'))), 'nothing greyed out in Unlimited');
+  await pg.uncheck('#opt-unlimited');
+
+  // --- overlap warning, then passes
+  await pg.evaluate(() => BF.app.load({ items: [{ piece: 8, x: 0, y: 0 }, { piece: 7, x: 5, y: 10 }] }));
+  const w1 = await pg.textContent('#warn');
+  ok(/overlap/.test(w1) && (await pg.locator('#warn').isVisible()), `overlap warning shows ("${w1}")`);
+  ok((await pg.locator('path.pc.bad').count()) === 2, 'both overlapping pieces are marked');
+  await pg.evaluate(() => BF.app.load({ items: [{ piece: 8, x: 0, y: 0 }, { piece: 10, x: 10, y: 0 }] }));
+  ok(!(await pg.locator('#warn').isVisible()), 'touching edges are not an overlap');
+  await pg.evaluate(() => BF.app.load({ items: [{ piece: 8, x: 0, y: 0 }, { piece: 7, x: 5, y: 10 }] }));
+  await pg.check('#opt-passes');
+  await pg.click('#btn-auto');
+  const passes = (await st()).map((p) => p.pass).sort().join();
+  ok(passes === '1,2', `Auto passes splits the overlap into passes 1 and 2 (${passes})`);
+  ok(/different passes/.test(await pg.textContent('#warn')), 'warning turns into an OK note');
+  const fills = await pg.$$eval('path.pc', (ps) => ps.map((p) => getComputedStyle(p).fill));
+  ok(new Set(fills).size === 2, 'passes are drawn in different colours');
+
+  // --- readout
+  ok((await pg.textContent('#size')).startsWith('25 × 50 mm'), `size readout (${await pg.textContent('#size')})`);
+  ok((await pg.locator('#used li').count()) === 2, 'pieces-used list has both pieces');
+
+  // --- preview mirror
+  const hasMirror = () => pg.evaluate(() => !!document.querySelector('#preview g[transform*="scale(-1 1)"]'));
+  ok(await hasMirror(), 'preview is mirrored by default');
+  await pg.uncheck('#opt-mirror'); ok(!(await hasMirror()), 'mirror toggle turns it off');
+  await pg.check('#opt-mirror');
+  await pg.selectOption('#pv-pass', '2');
+  ok((await pg.locator('#preview path').count()) === 1, 'preview can show a single pass');
+  await pg.selectOption('#pv-pass', '0');
+
+  // --- exports at 1:1
+  await pg.evaluate(() => BF.app.load({ items: [{ piece: 24, x: 0, y: 0 }, { piece: 8, x: 40, y: 0 }] })); // 40x20 + 10x40 -> 50 x 40 mm
+  await pg.click('#btn-menu'); await pg.click('#ex-svg');
+  const svgText = await pg.inputValue('#ex-text');
+  ok(/width="50mm" height="40mm"/.test(svgText) && /viewBox="0 0 50 40"/.test(svgText), 'SVG export is 50 × 40 mm with a mm viewBox');
+  const png = await pg.evaluate(async () => {
+    const blob = await BF.pngBlob(BF.app.previewSVG(true), 300);
+    const a = new Uint8Array(await blob.arrayBuffer()); const dv = new DataView(a.buffer);
+    const w = dv.getUint32(16), h = dv.getUint32(20);
+    let phys = null;
+    for (let i = 8; i < a.length;) { const len = dv.getUint32(i); const type = String.fromCharCode(...a.subarray(i + 4, i + 8)); if (type === 'pHYs') phys = [dv.getUint32(i + 8), a[i + 16]]; i += 12 + len; }
+    const img = await createImageBitmap(blob);
+    return { w, h, phys, decoded: [img.width, img.height] };
+  });
+  ok(png.w === Math.round(50 * 300 / 25.4) && png.h === Math.round(40 * 300 / 25.4), `PNG is ${png.w}×${png.h} px (50×40 mm at 300 dpi)`);
+  ok(png.phys && png.phys[0] === 11811 && png.phys[1] === 1, 'PNG carries 300 dpi (11811 px/m) so it prints at true size');
+  ok(png.decoded[0] === png.w, 'PNG with the added chunk still decodes');
+  await pg.click('#sheet-export [data-close]');
+
+  // --- save / load / JSON round trip
+  await pg.click('#btn-menu'); await pg.fill('#design-name', 'Test word'); await pg.click('#btn-save');
+  await pg.evaluate(() => BF.app.load({ items: [] }));
+  await pg.click('#saved [data-load="Test word"]');
+  ok((await st()).length === 2, 'saved design loads back from browser storage');
+  await pg.click('#btn-menu'); await pg.click('#ex-json');
+  const json = await pg.inputValue('#ex-text');
+  await pg.click('#sheet-export [data-close]');
+  await pg.evaluate(() => BF.app.load({ items: [] }));
+  await pg.setInputFiles('#im-json', { name: 'd.json', mimeType: 'application/json', buffer: Buffer.from(json) });
+  await pg.waitForTimeout(200);
+  const back = await st();
+  ok(back.length === 2 && back[0].piece === 24 && back[1].x === 40, 'JSON export imports back identically');
+  await pg.setInputFiles('#im-json', { name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"nope":1}') });
+  await pg.waitForTimeout(200);
+  ok((await st()).length === 2 && /not a BlockFace/.test(await pg.textContent('#toast')), 'a bad file is rejected without losing the design');
+
+  // --- undo
+  await pg.evaluate(() => BF.app.select([BF.app.design.items[0].uid])); await pg.keyboard.press('Delete');
+  ok((await st()).length === 1, 'Delete removes the selected piece');
+  await pg.keyboard.press('Control+z');
+  ok((await st()).length === 2, 'Ctrl+Z undoes it');
+
+  // --- letters: gallery and spelling a word
+  await pg.evaluate(() => BF.app.load({ items: [] }));
+  await pg.click('#btn-letters');
+  let total = 0;
+  for (const sid of ['standard', 'grotesque', 'slab', 'curved', 'bauhaus', 'lowercase']) {
+    await pg.click(`#style-tabs [data-style="${sid}"]`);
+    total += await pg.locator('#gallery .gl').count();
+  }
+  ok(total === 216, `gallery shows all 216 letters and numbers (${total})`);
+  await pg.click('#style-tabs [data-style="slab"]');
+  await pg.screenshot({ path: require('path').join(require('os').tmpdir(), 'bf-gallery.png') });
+  await pg.click('#gallery [data-char="H"]');
+  await pg.click('#btn-letters'); await pg.click('#gallery [data-char="I"]');
+  const word = await st();
+  const groups = [...new Set(word.map((p) => p.group))];
+  const gx = groups.map((g) => Math.min(...word.filter((p) => p.group === g).map((p) => p.x)));
+  ok(groups.length === 2 && gx[1] > gx[0], 'tapping H then I spells HI left to right');
+  ok(!(await pg.locator('#warn').isVisible()) || !/twice/.test(await pg.textContent('#warn')), 'reusing a piece in another letter is not flagged');
+  await pg.screenshot({ path: require('path').join(require('os').tmpdir(), 'bf-word.png') });
+
+  // --- build guide
+  await pg.click('#btn-build');
+  const nSteps = await pg.evaluate(() => BF.build.steps.length);
+  ok(nSteps === word.length + 2 + groups.length * 1 + (await pg.evaluate(() => new Set(BF.app.design.items.map((p) => p.group + '/' + p.pass)).size)) - groups.length, `build guide has a step per piece plus parts, stamp and finish steps (${nSteps})`);
+  await pg.screenshot({ path: require('path').join(require('os').tmpdir(), 'bf-build0.png') });
+  await pg.click('#b-next'); await pg.click('#b-next'); await pg.waitForTimeout(800);
+  await pg.screenshot({ path: require('path').join(require('os').tmpdir(), 'bf-build2.png') });
+  ok((await pg.textContent('#b-callout')).includes('#'), 'each step calls out the part to take');
+  for (let i = 0; i < nSteps; i++) await pg.keyboard.press('ArrowRight');
+  ok(await pg.locator('#build').isHidden(), 'stepping past the end closes the guide');
+  ok(errs.length === 0, 'no script errors: ' + errs.join(' | '));
+
+  // --- phone
+  const ph = await b.newContext(devices['iPhone 13']);
+  const pp = await ph.newPage(); const perrs = []; pp.on('pageerror', (e) => perrs.push(e.message));
+  await pp.goto(url); await pp.waitForTimeout(300);
+  await pp.evaluate(() => BF.app.load({ items: [] }));
+  await pp.locator('.tp[data-piece="3"]').tap();
+  ok((await pp.evaluate(() => BF.app.design.items.length)) === 1, 'phone: tapping a tray piece adds it');
+  await pp.locator('#act-rot').tap();
+  ok((await pp.evaluate(() => BF.app.design.items[0].rot)) === 90, 'phone: Rotate button works');
+  const overflow = await pp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  ok(!overflow, 'phone: no sideways scroll');
+  await pp.evaluate(() => BF.app.load({ items: [] }));
+  await pp.locator('#btn-letters').tap(); await pp.locator('#style-tabs [data-style="curved"]').tap(); await pp.locator('#gallery [data-char="G"]').tap();
+  await pp.screenshot({ path: require('path').join(require('os').tmpdir(), 'bf-phone-G.png') });
+  await pp.locator('#btn-build').tap(); await pp.locator('#b-next').tap(); await pp.locator('#b-next').tap(); await pp.waitForTimeout(800);
+  await pp.screenshot({ path: require('path').join(require('os').tmpdir(), 'bf-phone-build.png') });
+  ok(perrs.length === 0, 'phone: no script errors ' + perrs.join('|'));
+  console.log(`\n${pass} passed, ${fail} failed`);
+  await b.close();
+})();
