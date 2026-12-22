@@ -20,7 +20,7 @@
     const pcs = BF.PIECES.map((p) => `<option value="p:${p.id}">#${p.id} ${esc(p.name)}</option>`).join('');
     return (withNone ? '<option value="none">None</option>' : '') + (withSame ? '<option value="same">Same as the edge</option>' : '') +
       '<option value="board">From the board</option>' +
-      `<optgroup label="Wavy">${g}</optgroup><optgroup label="Icons">${icons}</optgroup><optgroup label="Single pieces">${pcs}</optgroup>`;
+      `<optgroup label="Wavy">${g}</optgroup>${icons ? `<optgroup label="Icons">${icons}</optgroup>` : ''}<optgroup label="Single pieces">${pcs}</optgroup>`;
   }
   function getMotif(v, turn) {
     let list = [];

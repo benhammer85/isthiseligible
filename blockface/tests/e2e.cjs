@@ -177,10 +177,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
 
   // --- shapes, emoji, draw
   await pg.evaluate(() => BF.app.load({ items: [] }));
-  await pg.click('#btn-letters'); await pg.click('#lib-tabs [data-lib="shapes"]');
-  ok((await pg.locator('#shape-gallery .gl').count()) === 4, 'Shapes tab lists the four clean icons');
-  await pg.click('#shape-gallery [data-shape="plus"]');
-  ok((await st()).length >= 2, `placing the plus adds its pieces (${(await st()).length})`);
+  ok(!(await pg.locator('#lib-tabs [data-lib="shapes"]').count()), 'the shapes tab is gone');
   ok(!(await pg.locator('#lib-tabs [data-lib="emoji"]').count()), 'the emoji tab is gone');
   await pg.click('#btn-letters'); await pg.click('#lib-tabs [data-lib="draw"]'); await pg.click('#dr-clear');
   const cell = async (i) => pg.locator(`#dr-grid [data-i="${i}"]`).click();

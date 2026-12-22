@@ -45,14 +45,13 @@ The preview reads the right way round, and it shows the print size, the smallest
 - **One of each.** Each of the 24 pieces is a different shape, so a piece that is on the board turns grey in the tray. Turn on **Unlimited** for sketching. With **Passes** on, adding a piece that is already in use puts the copy in the next pass, because you can lift and reuse it.
 - **Overlaps.** Overlapping pieces, or the same piece used twice, are outlined and named in a warning. If the overlapping pieces are in different passes, the warning turns into a note that the design is fine to stamp. **Auto passes** splits a design into as few passes as possible.
 - **Printed result.** This is a proof of the print, with a faint rubber-stamp ink texture on screen (exports stay crisp). *Black ink* prints everything in black; *Print inks* prints each piece in its ink: the ink Make gave it, or else its pass's ink (vermilion, blue, marigold) with overprinting where passes cross. The line under it gives the size and piece count, like the pencil note on a proof. It is mirrored by default, because a stamp prints the mirror image of its plate. You can show one pass at a time.
-- **Library** (top bar) has five tabs:
+- **Library** (top bar) has four tabs:
   - **Letters:** all six TypeBook styles (Standard, Grotesque, Slab, Curved, Bauhaus, Lowercase), switched with the style tabs. **Size → Poster 2× or 3×** builds the letter two or three times as big: the letter is scaled, laid on the 10 mm grid, and each stroke filled with the longest straight bars that fit (#8, #1, #18, #15). Expect a blocky, poster-style letter that needs many stampings.
   - **Wavy:** forms made by rule from the round pieces. Half rings join end to end into one unbroken wave (#9 for small, a wave every 20 mm; #12 for large, every 30 mm). There is a wavy O and C with 1, 3 or 5 waves, a groovy S, an upright wavy line, rings, wave, zigzag and arcade borders, a sunburst, a daisy, a quatrefoil and a star burst.
   - **Repeat:** a quick repeat of a motif on the board (the full version is the pattern sheet below): whatever is selected on the board, or the whole board. Layouts are a row, a column, a grid, a ring, or a frame (copies running round the four sides, turned to face out). Each copy can be the same, turn 90°, go upside down every other time, mirror every other time, or (in a grid) shift every other row by half, like brickwork. *Two inks* alternates copies between pass 1 and pass 2 for a two-colour print. Each copy is its own group, so a pattern only ever needs the pieces of one motif. **Pattern** on the selection bar opens this tab.
-  - **Shapes:** a few icons that the pieces make cleanly (moon, ring, tick, plus), three arrows, and punctuation sized to match the 60 mm Slab letters.
   - **Draw:** paint squares on a 10 mm grid and tap *Suggest pieces*.
 
-  Shapes and drawings are both filled by the same engine (`js/solver.js`). It tries every piece in every orientation on the 5 mm grid, and keeps adding the piece that covers the most of what is left without spilling outside. It tries a few weightings and keeps the fill with good coverage and the fewest passes. The percentage shown is how much of the shape the pieces cover.
+  Drawings are filled by the same engine (`js/solver.js`). It tries every piece in every orientation on the 5 mm grid, and keeps adding the piece that covers the most of what is left without spilling outside. It tries a few weightings and keeps the fill with good coverage and the fewest passes. The percentage shown is how much of the shape the pieces cover.
 - **Letters.** These are the 216 letters and numbers from the TypeBook, in six styles. Tap letters one after another to spell a word: each one lands 10 mm to the right of the last. When a letter needs more than three passes, it is split into rounds of up to three passes, each its own group. Every letter remembers its group, so reusing a piece in a different letter is not flagged, because you stamp one letter at a time. The label under each letter says *One stamp*, *2 passes* or *3 passes*. *N passes or 2 kits* means it needs more than three passes with one kit.
 - **Patterns** (top bar) opens the pattern sheet: a whole sheet of paper (A6 to A3, Letter or a 200 mm square, either way round) filled and framed, shown as it will print. **Surprise me** deals a new motif, repeat, inks and border (it retries until the sheet is well filled); **← Back** steps back through earlier sheets.
   - **Fill:** a motif (from the board, a wavy form, an icon or a single piece) repeated as a straight grid, brick, half-drop, mirrored four ways, pinwheel, random turns (Truchet-style tiles; *Shuffle* picks another layout) or a mandala. Inks can alternate by row, column or checkerboard.
@@ -98,7 +97,7 @@ Every other letter matched, but a match only means the outline fits a real piece
 
 ### Rebuild the data
 
-Shapes: edit `tools/shapes_src.js`, then run `node tools/make_shapes.cjs`.
+Punctuation: edit `tools/shapes_src.js`, then run `node tools/make_shapes.cjs`.
 
 Letters:
 
@@ -131,7 +130,7 @@ It checks:
 - JSON round trip and bad-file handling
 - undo
 - the 216-letter gallery and spelling a word
-- the Shapes tab and filling a painted shape (exactly, in one stamp)
+- filling a painted shape (exactly, in one stamp)
 - the build guide, its plan view and named inks
 - Make a print: waves, echo, two-tone, composition, Surprise me, Back and likes; pattern sheet Surprise me and Back
 - the phone layout and touch controls
@@ -151,7 +150,7 @@ sw.js, manifest.webmanifest, icons/   home-screen install and offline cache
 js/solver.js          fill-a-shape engine (shapes, drawings)
 js/make.js            Make a print: typesetting, composition, inks, inspiration
 js/modular.js         dot-grid plan view and construction sheet
-js/shapes.js          generated ready-made shapes
+js/shapes.js          generated punctuation (used when Make sets ! ? , and the like)
 js/groovy.js          wavy forms and borders, built by rule
 fonts/                Archivo and Newsreader italic (SIL Open Font License), bundled so it works offline
 tools/                DXF and TypeBook extraction (Python); shapes_src.js + make_shapes.cjs for the shapes

@@ -21,14 +21,7 @@
   BF.SHAPE_SRC = [
     // icons
     // 10 mm pixel art: each character is one 10 mm cell
-    { id: 'moon', name: 'Moon', cat: 'icons', w: 20, h: 40, d: 'M20 0a20 20 0 0 0 0 40v-10a10 10 0 0 1 0 -20z' },
-    { id: 'ring', name: 'Ring', cat: 'icons', w: 40, h: 40, d: circle(20, 20, 20), holes: circle(20, 20, 10) },
-    { id: 'check', name: 'Tick', cat: 'icons', w: 60, h: 45, d: thick([[4, 22], [22, 38], [56, 4]], 12) },
-    { id: 'plus', name: 'Plus', cat: 'icons', w: 50, h: 50, d: r(0, 20, 50, 10) + r(20, 0, 10, 50) },
     // arrows
-    { id: 'arrow-l', name: 'Arrow left', cat: 'arrows', w: 60, h: 40, d: r(25, 15, 35, 10) + poly([[30, 0], [0, 20], [30, 40]]) },
-    { id: 'arrow-d', name: 'Arrow down', cat: 'arrows', w: 40, h: 60, d: r(15, 0, 10, 35) + poly([[0, 30], [20, 60], [40, 30]]) },
-    { id: 'arrow-ne', name: 'Arrow up-right', cat: 'arrows', w: 50, h: 50, d: thick([[5, 45], [40, 10]], 11) + poly([[18, 0], [50, 0], [50, 32]]) },
     // punctuation, 60 mm box like Slab
     { id: 'p-dot', name: 'Full stop', ch: '.', cat: 'punct', w: 10, h: 60, d: r(0, 50, 10, 10) },
     { id: 'p-comma', name: 'Comma', ch: ',', cat: 'punct', w: 10, h: 60, d: 'M0 45h10v5a10 10 0 0 1 -10 10z' + r(0, 45, 10, 5) },

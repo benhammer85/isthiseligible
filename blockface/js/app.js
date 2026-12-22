@@ -599,7 +599,6 @@
     for (const b of document.querySelectorAll('#lib-tabs [data-lib]')) b.setAttribute('aria-selected', b.dataset.lib === id);
     for (const sec of document.querySelectorAll('.lib')) sec.hidden = sec.id !== 'lib-' + id;
     if (id === 'letters') renderLetters();
-    if (id === 'shapes') renderShapes();
     if (id === 'draw') renderDraw();
     if (id === 'wavy') renderWavy();
     if (id === 'pattern') renderPattern();
@@ -716,22 +715,6 @@
     toast(`Pattern placed: ${out.length / list.length} copies`);
   };
   BF.pattern = { build: buildPattern, get result() { return ptResult; } };
-
-  /* ---------- shapes (ready-made) ---------- */
-  let curCat = 'icons';
-  const shapeTpl = (s) => ({ style: 'shape', char: s.id, label: s.name, w: s.w, h: s.h, d: s.holes ? s.d + s.holes : s.d, pieces: s.pieces, unmatched: [] });
-  function renderShapes() {
-    for (const b of document.querySelectorAll('#shape-tabs [data-cat]')) b.setAttribute('aria-selected', b.dataset.cat === curCat);
-    $('shape-gallery').innerHTML = (BF.SHAPES || []).filter((s) => s.cat === curCat).map((s) => {
-      const t = shapeTpl(s); const [k, label] = tagFor(t);
-      return `<button class="gl" data-shape="${esc(s.id)}" aria-label="${esc(s.name)}">${tplSVG(t)}<span class="ch">${esc(s.ch || s.name)}</span><span class="tag ${k}">${label} · ${Math.round(s.coverage * 100)}%</span></button>`;
-    }).join('');
-  }
-  $('shape-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) { curCat = b.dataset.cat; renderShapes(); } });
-  $('shape-gallery').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-shape]'); if (!b) return;
-    placeTemplate(shapeTpl(BF.SHAPES.find((s) => s.id === b.dataset.shape))); closeSheets();
-  });
 
   /* ---------- solver results: preview + place ---------- */
   let solveSeq = 0;
