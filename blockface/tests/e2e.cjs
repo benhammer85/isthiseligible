@@ -210,6 +210,71 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   ok((await pg.textContent('#b-callout')).includes('#'), 'each step calls out the part to take');
   for (let i = 0; i < nSteps; i++) await pg.keyboard.press('ArrowRight');
   ok(await pg.locator('#build').isHidden(), 'stepping past the end closes the guide');
+  // --- transform helper: rotating by 90 about the box centre matches R
+  const tr = await pg.evaluate(() => {
+    const p = { uid: 1, piece: 16, x: 0, y: 0, rot: 0, flip: false };
+    const b = BF.bounds(p);
+    const q = BF.transformed(p, { angle: 90, cx: b.x + b.w / 2, cy: b.y + b.h / 2 });
+    const r = BF.rotated(p, 90, 0.01);
+    const m = BF.transformed(p, { mirror: true, cx: 10 });
+    const pts = (x) => JSON.stringify(BF.placedPoints(x).map((v) => v.map((n) => Math.round(n * 10) / 10)).sort());
+    return { same: pts(q) === pts(r), mirrorFlip: m.flip === true, mirrorX: Math.abs(m.x - 0) < 0.02 };
+  });
+  ok(tr.same, 'transformed(90°) gives the same outline as rotate');
+  ok(tr.mirrorFlip && tr.mirrorX, 'transformed(mirror) flips the piece in place');
+
+  // --- wavy library: half rings join without overlaps
+  const gv = await pg.evaluate(() => BF.groovy.all({ big: false, waves: 3, repeats: 6 }).concat(BF.groovy.all({ big: true, waves: 5, repeats: 8 })).map((t) => {
+    const l = t.pieces.map((q, i) => ({ uid: i + 1, ...q }));
+    return { id: t.char, ov: BF.overlaps(l).length, w: t.w, h: t.h };
+  }));
+  const wo = gv.find((g) => g.id === 'O3small');
+  ok(wo && wo.ov === 0 && Math.round(wo.w) === 70 && Math.round(wo.h) === 70, `wavy O (3 waves) is 70 × 70 mm with no overlaps (${wo && wo.w}×${wo && wo.h}, ${wo && wo.ov})`);
+  ok(gv.filter((g) => !g.id.startsWith('zig')).every((g) => g.ov === 0), 'wavy forms other than the zigzag have no overlapping pieces');
+  await pg.click('#btn-letters'); await pg.click('[data-lib=wavy]');
+  ok(await pg.locator('#gv-gallery .gl').count() === 12, 'wavy gallery shows 12 forms');
+  await pg.locator('#gv-gallery .gl').first().click();
+  ok((await st()).filter((p) => p.piece === 9).length === 6, 'placing the wavy O puts six half rings on the board');
+
+  // --- patterns: a row of 4 copies of one letter, each its own group
+  await pg.evaluate(() => { BF.app.load({ items: [] }); BF.placeTemplate(BF.TEMPLATES.find((t) => t.style === 'slab' && t.char === 'L')); BF.app.select([]); });
+  const nL = (await st()).length;
+  await pg.click('#btn-letters'); await pg.click('[data-lib=pattern]');
+  await pg.selectOption('#pt-mode', 'row'); await pg.selectOption('#pt-n', '4'); await pg.selectOption('#pt-gap', '10');
+  await pg.click('#pt-place');
+  let ps = await st();
+  ok(ps.length === nL * 4 && new Set(ps.map((p) => p.group)).size === 4, `row pattern: 4 copies, 4 groups (${ps.length} pieces)`);
+  ok(await pg.evaluate(() => BF.app.analysis().ok), 'pattern copies raise no repeat or overlap warnings');
+  await pg.evaluate(() => { BF.app.load({ items: [{ piece: 2, x: 0, y: 0 }] }); BF.app.select([]); });
+  await pg.click('#act-undo').catch(() => {});
+  await pg.click('#btn-letters'); await pg.click('[data-lib=pattern]');
+  await pg.selectOption('#pt-mode', 'ring'); await pg.selectOption('#pt-n', '8');
+  await pg.click('#pt-place');
+  ps = await st();
+  ok(ps.length === 8 && new Set(ps.map((p) => p.rot)).size === 8, 'ring pattern: 8 copies at 8 angles');
+  await pg.evaluate(() => { BF.app.load({ items: [{ piece: 15, x: 0, y: 0 }] }); BF.app.select([]); });
+  await pg.click('#btn-letters'); await pg.click('[data-lib=pattern]');
+  await pg.selectOption('#pt-mode', 'frame'); await pg.selectOption('#pt-n', '4'); await pg.selectOption('#pt-rows', '3');
+  await pg.click('#pt-place');
+  ok((await st()).length === 14, 'frame pattern 4 across, 3 down makes 14 copies');
+
+  // --- poster letters: 2× slab B is twice as big and well covered
+  const big = await pg.evaluate(async () => {
+    BF.app.load({ items: [] });
+    BF.bigLetter(BF.TEMPLATES.find((t) => t.style === 'slab' && t.char === 'B'), 2);
+    const b = BF.designBounds(BF.app.design.items);
+    return { w: b.w, h: b.h, msg: document.getElementById('toast').textContent, ok: BF.app.analysis().ok };
+  });
+  const cov = +(big.msg.match(/(\d+)% of the outline/) || [0, 0])[1];
+  ok(Math.abs(big.h - 120) < 0.5 && cov >= 90, `2× slab B is 120 mm tall, ${cov}% covered`);
+  ok(big.ok, 'poster letter splits into rounds of three passes with no warnings');
+
+  // --- proof: ink per pass and edition line
+  await pg.selectOption('#pv-ink', 'pass');
+  ok(await pg.evaluate(() => [...document.querySelectorAll('#preview path')].some((p) => p.getAttribute('fill') === '#1f6fb5')), 'ink per pass colours the proof');
+  ok(/Proof, 100 × 120 mm/.test(await pg.locator('#edition').textContent()), 'edition line gives the proof size');
+  await pg.selectOption('#pv-ink', 'black');
+
   ok(errs.length === 0, 'no script errors: ' + errs.join(' | '));
 
   // --- phone

@@ -79,6 +79,7 @@
       for (const s of shapes) {
         if ((uses.get(s.piece) || 0) >= maxUses) continue;
         if (opts.square && s.rot % 90) continue;
+        if (opts.only && !opts.only.has(s.piece)) continue;
         if (s.W > W + 1 || s.H > H + 1) continue;
         const need = 0.45 * s.area, rows = s.rows;
         const xs = positions(W, s.W), ys = positions(H, s.H);

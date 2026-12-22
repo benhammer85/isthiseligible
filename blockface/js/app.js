@@ -12,7 +12,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
   };
-  const opts = Object.assign({ unlimited: false, passes: false, snap: 5, mirror: true, pvPass: 0 }, store.get('bf.opts', {}));
+  const opts = Object.assign({ unlimited: false, passes: false, snap: 5, mirror: true, pvPass: 0, ink: 'black' }, store.get('bf.opts', {}));
   let design = store.get('bf.current', null) || { name: '', items: [], refs: [], next: 1, nextGroup: 1 };
   design.refs = design.refs || []; design.nextGroup = design.nextGroup || 1;
   let sel = new Set();
@@ -71,8 +71,8 @@
       <pattern id="g10" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" class="gmin"/></pattern>
       <pattern id="g50" width="50" height="50" patternUnits="userSpaceOnUse"><rect width="50" height="50" fill="url(#g10)"/><path d="M50 0H0V50" fill="none" class="gmaj"/></pattern>
     </defs>
-    <g id="vp"><rect x="-2000" y="-2000" width="4000" height="4000" fill="url(#g50)" id="gridrect"/><g id="refs"></g><g id="pieces"></g><g id="over"></g></g>`;
-  const vp = $('vp'), gPieces = $('pieces'), gRefs = $('refs'), gOver = $('over');
+    <g id="vp"><rect x="-2000" y="-2000" width="4000" height="4000" fill="url(#g50)" id="gridrect"/><g id="refs"></g><g id="pieces"></g><g id="marks"></g><g id="over"></g></g>`;
+  const vp = $('vp'), gPieces = $('pieces'), gRefs = $('refs'), gOver = $('over'), gMarks = $('marks');
 
   function applyView() { vp.setAttribute('transform', `scale(${view.s}) translate(${-view.x} ${-view.y})`); }
   function toMM(clientX, clientY) {
@@ -95,6 +95,13 @@
       const label = view.s > 3 ? `<text class="plabel" x="${(b.x + b.w / 2).toFixed(1)}" y="${(b.y + b.h / 2).toFixed(1)}">${p.piece}</text>` : '';
       return `<path class="${pieceClass(p)}" data-uid="${p.uid}" d="${BF.pathD(BF.placedPoints(p))}"/>${label}`;
     }).join('');
+    // crop marks and the size, as on a proof
+    const db = BF.designBounds(items());
+    if (db) {
+      const o = 3, L = 6, x0 = db.x - o, y0 = db.y - o, x1 = db.x + db.w + o, y1 = db.y + db.h + o;
+      gMarks.innerHTML = `<path class="mark" d="M${x0 - L} ${db.y}h${L}M${db.x} ${y0 - L}v${L}M${x1} ${db.y}h${L}M${db.x + db.w} ${y0 - L}v${L}M${x0 - L} ${db.y + db.h}h${L}M${db.x} ${y1}v${L}M${x1} ${db.y + db.h}h${L}M${db.x + db.w} ${y1}v${L}"/>` +
+        (view.s > 2.2 ? `<text class="dim" x="${db.x + db.w / 2}" y="${y1 + 5}" text-anchor="middle">${fmt(db.w)} × ${fmt(db.h)} mm</text>` : '');
+    } else gMarks.innerHTML = '';
     gRefs.innerHTML = design.refs.map((r) => `<path class="ref" d="${BF.pathD(r.pts.map(([x, y]) => [x + r.x, y + r.y]))}"/>`).join('');
   }
 
@@ -103,7 +110,7 @@
     const pc = BF.pieceById[id];
     const pad = 2, m = Math.max(pc.w, pc.h) + pad * 2;
     const ox = (m - pc.w) / 2, oy = (m - pc.h) / 2;
-    return `<svg viewBox="0 0 ${m} ${m}" ${size ? `width="${size}" height="${size}"` : ''}><path fill="var(--piece)" d="${BF.pathD(pc.pts.map(([x, y]) => [x + ox, y + oy]))}"/></svg>`;
+    return `<svg viewBox="0 0 ${m} ${m}" ${size ? `width="${size}" height="${size}"` : ''}><path fill="var(--ink)" d="${BF.pathD(pc.pts.map(([x, y]) => [x + ox, y + oy]))}"/></svg>`;
   }
   BF.pieceSVG = pieceSVG;
   const tray = $('tray-list');
@@ -145,16 +152,26 @@
     const m = forExport ? 0 : 6;
     const W = b.w + m * 2, H = b.h + m * 2;
     const flip = opts.mirror ? `transform="translate(${W} 0) scale(-1 1)"` : '';
-    const body = list.map((p) => `<path d="${BF.pathD(BF.placedPoints(p).map(([x, y]) => [x - b.x + m, y - b.y + m]))}"/>`).join('');
-    return { W, H, svg: `<svg xmlns="http://www.w3.org/2000/svg" ${forExport ? `width="${fmt(W)}mm" height="${fmt(H)}mm"` : ''} viewBox="0 0 ${fmt(W)} ${fmt(H)}"><g fill="#000" ${flip}>${body}</g></svg>` };
+    const byPass = opts.ink === 'pass';
+    const fillOf = (p) => (byPass ? INKS[(p.pass || 1) - 1] : '#1d1c19');
+    const sorted = byPass ? list.slice().sort((a, c) => a.pass - c.pass) : list;
+    const body = sorted.map((p) => `<path fill="${fillOf(p)}"${byPass ? ' style="mix-blend-mode:multiply"' : ''} d="${BF.pathD(BF.placedPoints(p).map(([x, y]) => [x - b.x + m, y - b.y + m]))}"/>`).join('');
+    // on screen the proof gets a faint ink texture: speckle and a softened edge, as a rubber stamp prints
+    const tex = forExport ? '' : `<defs><filter id="inkf" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale=".35" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency="2.6" numOctaves="1" seed="9" result="g"/><feColorMatrix in="g" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -10 6.9" result="mask"/><feComposite in="d" in2="mask" operator="in"/></filter></defs>`;
+    return { W, H, svg: `<svg xmlns="http://www.w3.org/2000/svg" ${forExport ? `width="${fmt(W)}mm" height="${fmt(H)}mm"` : ''} viewBox="0 0 ${fmt(W)} ${fmt(H)}">${tex}<g ${flip}><g ${forExport ? '' : 'filter="url(#inkf)" opacity=".94"'}>${body}</g></g></svg>` };
   }
+  const INKS = ['#e0442b', '#1f6fb5', '#eaa21a'];
   function renderPreview() {
     const r = previewSVG(false);
+    const n = items().length, passes = new Set(items().map((p) => p.pass)).size;
+    const b = BF.designBounds(items());
+    $('edition').innerHTML = b ? `<span>Proof, ${fmt(b.w)} × ${fmt(b.h)} mm</span><span>${n} piece${n === 1 ? '' : 's'}${opts.passes && passes > 1 ? `, ${passes} passes` : ''}${opts.mirror ? ', mirrored' : ''}</span>` : '<span>The print appears here</span>';
     const inner = r ? r.svg.replace('<svg ', '<svg id="preview" ') : '<svg id="preview" viewBox="0 0 10 10"></svg>';
     const host = $('sheet-preview').hidden ? $('side') : $('preview-slot');
     const old = $('preview');
     if (old) old.outerHTML = inner;
     if (!$('preview')) host.querySelector('.pv-tools')?.insertAdjacentHTML('afterend', inner);
+    if ($('edition').previousElementSibling !== $('preview')) $('preview').after($('edition'));
   }
 
   function changed(skipSave) {
@@ -438,8 +455,8 @@
     const b = BF.designBounds(list) || { x: 0, y: 0, w: 10, h: 10 };
     const W = Math.max(b.w, t.w || 0) + 4, H = Math.max(b.h, t.h || 0) + 4;
     const plan = tplFeas(t).plan.passOf;
-    const fill = (p) => ['var(--p1)', 'var(--p2)', 'var(--p3)', '#7a3cc8', '#0f9b9b'][(plan.get(p.uid) || 1) - 1] || '#555';
-    return `<svg viewBox="-2 -2 ${W} ${H}">${list.map((p) => `<path fill="${fill(p)}" fill-opacity=".9" stroke="#fff" stroke-width=".4" d="${BF.pathD(BF.placedPoints(p))}"/>`).join('')}${(t.unmatched || []).map((u) => `<path class="ref" d="${BF.pathD(u)}"/>`).join('')}${t.d ? `<path class="ref" d="${esc(t.d)}"/>` : ''}</svg>`;
+    const fill = (p) => ['var(--p1)', 'var(--p2)', 'var(--p3)', '#1d1c19', '#8a8478', '#e0442b', '#1f6fb5', '#eaa21a', '#1d1c19'][(plan.get(p.uid) || 1) - 1] || '#555';
+    return `<svg viewBox="-2 -2 ${W} ${H}">${list.map((p) => `<path fill="${fill(p)}" fill-opacity=".88" d="${BF.pathD(BF.placedPoints(p))}"/>`).join('')}${(t.unmatched || []).map((u) => `<path class="ref" d="${BF.pathD(u)}"/>`).join('')}${t.d ? `<path class="ref" d="${esc(t.d)}"/>` : ''}</svg>`;
   }
   function tagFor(t) {
     const f = tplFeas(t);
@@ -477,12 +494,15 @@
   });
   /* Poster letters: the TypeBook letter scaled up, refilled with real pieces. Strokes
      become 20 or 30 mm wide, so the solver may reuse pieces over several passes. */
+  /* Poster letters: the TypeBook letter scaled 2× or 3× and laid out on the 10 mm grid,
+     then built from straight bars. Each run of cells along a stroke becomes the longest
+     bars that fit (40, 30, 20 or 10 mm), upright in upright strokes, flat in flat ones. */
   function bigLetter(t, k) {
     closeSheets();
-    toast(`Building ${t.char} at ${k}×…`);
     const list = tplItems(t, 0, 0, 1);
     const b = BF.designBounds(list);
-    const target = BF.solver.targetFrom(Math.ceil(b.w * k / 5) * 5, Math.ceil(b.h * k / 5) * 5, (ctx) => {
+    const C = 10, cols = Math.ceil(b.w * k / C), rows = Math.ceil(b.h * k / C);
+    const fine = BF.solver.targetFrom(cols * C, rows * C, (ctx) => {
       ctx.fillStyle = '#000';
       for (const p of list) {
         ctx.beginPath();
@@ -490,10 +510,43 @@
         ctx.closePath(); ctx.fill();
       }
     });
-    setTimeout(() => {
-      const r = BF.solver.solveBest(target, { maxUses: 99, maxPieces: 40 * k * k, fast: true });
-      placeTemplate({ style: 'big' + k, char: t.char + '×' + k, label: `${t.char} at ${k}×`, pieces: r.pieces, coverage: r.coverage, unmatched: [] });
-    }, 40);
+    const f = C / BF.solver.RES, on = new Uint8Array(cols * rows);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      let n = 0;
+      for (let y = 0; y < f; y++) for (let x = 0; x < f; x++) n += fine.data[(r * f + y) * fine.W + c * f + x] || 0;
+      on[r * cols + c] = n * 2 >= f * f ? 1 : 0;
+    }
+    const at = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && on[r * cols + c];
+    const run = (c, r, dc, dr) => { let n = 0; while (at(c + dc * (n + 1), r + dr * (n + 1))) n++; return n; };
+    // which way each cell's stroke runs
+    const vert = new Uint8Array(cols * rows);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (at(c, r))
+      vert[r * cols + c] = run(c, r, 0, 1) + run(c, r, 0, -1) > run(c, r, 1, 0) + run(c, r, -1, 0) ? 1 : 0;
+    const split = (L) => { const out = []; while (L > 0) { const s = L === 5 ? 3 : Math.min(4, L); out.push(s); L -= s; } return out; };
+    const BAR = { 1: 15, 2: 18, 3: 1, 4: 8 };
+    const pieces = [];
+    for (const v of [1, 0]) {
+      const outer = v ? cols : rows, inner = v ? rows : cols;
+      for (let o = 0; o < outer; o++) {
+        let i = 0;
+        while (i < inner) {
+          const cell = (j) => (v ? j * cols + o : o * cols + j);
+          if (!on[cell(i)] || vert[cell(i)] !== v) { i++; continue; }
+          let L = 0; while (i + L < inner && on[cell(i + L)] && vert[cell(i + L)] === v) L++;
+          let pos = i;
+          for (const s of split(L)) {
+            const id = BAR[s];
+            pieces.push(v ? { piece: id, x: o * C, y: pos * C, rot: 0, flip: false } : { piece: id, x: pos * C, y: o * C, rot: s === 1 ? 0 : 90, flip: false });
+            pos += s;
+          }
+          i += L;
+        }
+      }
+    }
+    // how much of the scaled outline the bars cover
+    let tot = 0, hit = 0;
+    for (let y = 0; y < fine.H; y++) for (let x = 0; x < fine.W; x++) if (fine.data[y * fine.W + x]) { tot++; if (on[Math.floor(y / f) * cols + Math.floor(x / f)]) hit++; }
+    placeTemplate({ style: 'big' + k, char: t.char + '×' + k, label: `${t.char} at ${k}×`, pieces, coverage: tot ? hit / tot : 0, unmatched: [] });
   }
   BF.bigLetter = bigLetter;
   function placeTemplate(t) {
@@ -573,7 +626,7 @@
       for (let j = 0; j < o.rows; j++) for (let i = 0; i < o.n; i++)
         out.push(Object.assign(tw(i + j), { cx: i * sx + (o.twist === 'brick' && j % 2 ? sx / 2 : 0), cy: j * sy }));
     else if (o.mode === 'ring') {
-      const R = Math.max((b.w + o.gap) / (2 * Math.sin(Math.PI / o.n)), b.h / 2 + 5);
+      const R = Math.max((Math.max(b.w, b.h) + o.gap) / (2 * Math.sin(Math.PI / o.n)), b.h / 2 + 5);
       for (let k = 0; k < o.n; k++) {
         const a = (360 / o.n) * k, r = (a * Math.PI) / 180;
         const t = tw(k);
@@ -671,7 +724,7 @@
     for (let y = 0; y < target.H; y++) for (let x = 0; x < target.W; x++) if (target.data[y * target.W + x]) cells += `M${x * R} ${y * R}h${R}v${R}h${-R}z`;
     const list = r ? r.pieces.map((q, i) => ({ uid: -(i + 1), ...q, flip: !!q.flip, pass: 1, group: 1 })) : [];
     const plan = BF.planPasses(list).passOf;
-    const cols = ['var(--p1)', 'var(--p2)', 'var(--p3)', '#7a3cc8', '#0f9b9b'];
+    const cols = ['var(--p1)', 'var(--p2)', 'var(--p3)', '#1d1c19', '#8a8478', '#e0442b', '#1f6fb5', '#eaa21a', '#1d1c19'];
     return { vb: `-2 -2 ${target.W * R + 4} ${target.H * R + 4}`, body: `<path class="tgt" d="${cells}"/>` + list.map((p) => `<path fill="${cols[(plan.get(p.uid) || 1) - 1] || '#555'}" fill-opacity=".85" stroke="#fff" stroke-width=".4" d="${BF.pathD(BF.placedPoints(p))}"/>`).join('') };
   }
   function describe(r) {
@@ -722,7 +775,7 @@
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) h += `<rect class="c${on.has(y * n + x) ? ' on' : ''}" data-i="${y * n + x}" x="${x * 10}" y="${y * 10}" width="10" height="10"/>`;
     if (drawResult) {
       const plan = BF.planPasses(drawResult.pieces.map((q, i) => ({ uid: -(i + 1), ...q, flip: !!q.flip }))).passOf;
-      const cols = ['var(--p1)', 'var(--p2)', 'var(--p3)', '#7a3cc8', '#0f9b9b'];
+      const cols = ['var(--p1)', 'var(--p2)', 'var(--p3)', '#1d1c19', '#8a8478', '#e0442b', '#1f6fb5', '#eaa21a', '#1d1c19'];
       h += '<g pointer-events="none">' + drawResult.pieces.map((q, i) => `<path fill="${cols[(plan.get(-(i + 1)) || 1) - 1] || '#555'}" fill-opacity=".85" stroke="#fff" stroke-width=".4" d="${BF.pathD(BF.placedPoints({ ...q, flip: !!q.flip }))}"/>`).join('') + '</g>';
     }
     g.innerHTML = h;
@@ -776,6 +829,7 @@
     const pv = $('preview'); const tools = document.querySelector('.pv-tools');
     if (tools && tools.parentElement !== $('side')) { $('side').insertBefore(tools, $('side').children[1]); }
     if (pv && pv.parentElement !== $('side')) tools.after(pv);
+    $('preview').after($('edition'));
   }
   document.addEventListener('click', (e) => {
     if (e.target.matches('[data-close]') || e.target.classList.contains('sheet')) closeSheets();
@@ -786,6 +840,7 @@
     const slot = $('preview-slot');
     slot.appendChild(document.querySelector('.pv-tools'));
     slot.appendChild($('preview'));
+    slot.appendChild($('edition'));
   };
   $('btn-menu').onclick = () => { $('design-name').value = design.name || ''; renderSaved(); openSheet('sheet-menu'); };
 
@@ -868,7 +923,9 @@
     ctx.fillStyle = '#000';
     let list = items(); if (opts.pvPass) list = list.filter((p) => p.pass === opts.pvPass);
     const b = BF.designBounds(list);
+    if (opts.ink === 'pass') { ctx.globalCompositeOperation = 'multiply'; list = list.slice().sort((a, c) => a.pass - c.pass); }
     for (const p of list) {
+      if (opts.ink === 'pass') ctx.fillStyle = INKS[(p.pass || 1) - 1];
       ctx.beginPath();
       BF.placedPoints(p).forEach(([x, y], i) => (i ? ctx.lineTo(x - b.x, y - b.y) : ctx.moveTo(x - b.x, y - b.y)));
       ctx.closePath(); ctx.fill();
@@ -912,6 +969,7 @@
   bindOpt('opt-passes', 'passes');
   bindOpt('opt-mirror', 'mirror');
   bindOpt('pv-pass', 'pvPass', Number);
+  bindOpt('pv-ink', 'ink', String);
   bindOpt('opt-snap', 'snap', Number);
 
   document.addEventListener('keydown', (e) => {

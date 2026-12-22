@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>BlockFace builder</title>
 <meta name="claude:search" content="A builder for the BlockFace modular stamp kit: drag its 24 rubber-stamp pieces onto a 10 mm grid to make letters and shapes, rotate and flip them, split them into stamping passes and preview the printed result. Includes letter templates traced from the kit's TypeBook, ready-made icons and punctuation, an emoji-to-pieces converter, a paint-your-own-shape tool and a step-by-step build guide with a 3D view, in the style of a toy-brick instructions app.">
-<meta name="theme-color" content="#e01e2c">
+<meta name="theme-color" content="#f7f5f0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -13,7 +13,7 @@
 </head>
 <body>
 <header id="top">
-  <h1>BlockFace</h1>
+  <h1>BlockFace <i>stamp studio</i></h1>
   <nav>
     <button id="btn-letters" class="primary">Library</button>
     <button id="btn-build">Build</button>
@@ -60,9 +60,11 @@
     <h2>Printed result</h2>
     <div class="pv-tools">
       <label class="switch"><input type="checkbox" id="opt-mirror" checked> Mirror</label>
+      <select id="pv-ink" aria-label="Ink colours"><option value="black">Black ink</option><option value="pass">Ink per pass</option></select>
       <select id="pv-pass" aria-label="Show pass"><option value="0">All passes</option><option value="1">Pass 1</option><option value="2">Pass 2</option><option value="3">Pass 3</option></select>
     </div>
     <svg id="preview" xmlns="http://www.w3.org/2000/svg"></svg>
+    <p id="edition" class="edition"></p>
     <h2>Pieces used</h2>
     <ul id="used"></ul>
   </aside>

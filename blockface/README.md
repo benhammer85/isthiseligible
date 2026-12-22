@@ -7,7 +7,8 @@ It is plain HTML, CSS and JavaScript. There is no build step and no server.
 ## Run it
 
 - **On a computer:** open `index.html` in a browser. Everything works from the file, except the offline/home-screen install, which needs a web address.
-- **On a phone:** the folder has to be served from a web address, for example GitHub Pages, Netlify, or any static host. Open that address on the phone and choose *Add to Home Screen*. It then opens like an app and works offline.
+- **Online:** https://benhammer85.github.io/blockface/ (GitHub Pages, from the `benhammer85/blockface` repository).
+- **On a phone:** the folder has to be served from a web address, like the one above, or Netlify, or any static host. Open that address on the phone and choose *Add to Home Screen*. It then opens like an app and works offline.
 - **Locally with a server:** run `python3 -m http.server` in this folder and open `http://localhost:8000`.
 
 ## Using it
@@ -27,15 +28,17 @@ It is plain HTML, CSS and JavaScript. There is no build step and no server.
 
 - **One of each.** Each of the 24 pieces is a different shape, so a piece that is on the board turns grey in the tray. Turn on **Unlimited** for sketching. With **Passes** on, adding a piece that is already in use puts the copy in the next pass, because you can lift and reuse it.
 - **Overlaps.** Overlapping pieces, or the same piece used twice, are outlined and named in a warning. If the overlapping pieces are in different passes, the warning turns into a note that the design is fine to stamp. **Auto passes** splits a design into as few passes as possible.
-- **Printed result.** This shows the design in solid black. It is mirrored by default, because a stamp prints the mirror image of its plate. You can show one pass at a time.
-- **Library** (top bar) has four tabs:
-  - **Letters:** all six TypeBook styles (Standard, Grotesque, Slab, Curved, Bauhaus, Lowercase), switched with the style tabs.
+- **Printed result.** This is a proof of the print, with a faint rubber-stamp ink texture on screen (exports stay crisp). *Black ink* prints everything in black; *Ink per pass* prints each pass in its own ink (vermilion, blue, marigold) with overprinting where passes cross. The line under it gives the size and piece count, like the pencil note on a proof. It is mirrored by default, because a stamp prints the mirror image of its plate. You can show one pass at a time.
+- **Library** (top bar) has six tabs:
+  - **Letters:** all six TypeBook styles (Standard, Grotesque, Slab, Curved, Bauhaus, Lowercase), switched with the style tabs. **Size → Poster 2× or 3×** builds the letter two or three times as big: the letter is scaled, laid on the 10 mm grid, and each stroke filled with the longest straight bars that fit (#8, #1, #18, #15). Expect a blocky, poster-style letter that needs many stampings.
+  - **Wavy:** forms made by rule from the round pieces. Half rings join end to end into one unbroken wave (#9 for small, a wave every 20 mm; #12 for large, every 30 mm). There is a wavy O and C with 1, 3 or 5 waves, a groovy S, an upright wavy line, rings, wave, zigzag and arcade borders, a sunburst, a daisy, a quatrefoil and a star burst.
+  - **Patterns:** repeats a motif: whatever is selected on the board, or the whole board. Layouts are a row, a column, a grid, a ring, or a frame (copies running round the four sides, turned to face out). Each copy can be the same, turn 90°, go upside down every other time, mirror every other time, or (in a grid) shift every other row by half, like brickwork. *Two inks* alternates copies between pass 1 and pass 2 for a two-colour print. Each copy is its own group, so a pattern only ever needs the pieces of one motif. **Pattern** on the selection bar opens this tab.
   - **Shapes:** ready-made icons (heart, smiley, star, sun, tree, fish, ghost and more, as 10 mm pixel art), arrows and punctuation sized to match the 60 mm Slab letters.
   - **Emoji & text:** type any emoji, letter or symbol, choose a height, and the app fills its silhouette with pieces. *Dark parts* uses only the dark areas of a colour emoji. *One kit only* stops it reusing pieces in later passes.
   - **Draw:** paint squares on a 10 mm grid and tap *Suggest pieces*.
 
   Shapes, emoji and drawings are all filled by the same engine (`js/solver.js`). It tries every piece in every orientation on the 5 mm grid, and keeps adding the piece that covers the most of what is left without spilling outside. It tries a few weightings and keeps the fill with good coverage and the fewest passes. The percentage shown is how much of the shape the pieces cover.
-- **Letters.** These are the 216 letters and numbers from the TypeBook, in six styles. Tap letters one after another to spell a word: each one lands 10 mm to the right of the last. Every letter remembers its group, so reusing a piece in a different letter is not flagged, because you stamp one letter at a time. The label under each letter says *One stamp*, *2 passes* or *3 passes*. *N passes or 2 kits* means it needs more than three passes with one kit.
+- **Letters.** These are the 216 letters and numbers from the TypeBook, in six styles. Tap letters one after another to spell a word: each one lands 10 mm to the right of the last. When a letter needs more than three passes, it is split into rounds of up to three passes, each its own group. Every letter remembers its group, so reusing a piece in a different letter is not flagged, because you stamp one letter at a time. The label under each letter says *One stamp*, *2 passes* or *3 passes*. *N passes or 2 kits* means it needs more than three passes with one kit.
 - **Build.** This opens a step-by-step guide in the style of a brick-building instructions app:
   1. A parts list.
   2. One piece per step, with a callout showing the part, its angle and its pass, and the new piece dropping into place.
@@ -114,7 +117,7 @@ It checks:
 
 ```
 index.html            page and layout
-css/app.css           styles (phone first; three columns from 900 px)
+css/app.css           print-shop styles: paper, ink, three inks (phone first; three columns from 900 px)
 js/data.js            generated pieces and letter templates
 js/geometry.js        piece transforms, overlaps, pass planning
 js/app.js             the editor
@@ -123,6 +126,8 @@ js/build.js           step-by-step build guide
 sw.js, manifest.webmanifest, icons/   home-screen install and offline cache
 js/solver.js          fill-a-shape engine (shapes, emoji, drawings)
 js/shapes.js          generated ready-made shapes
+js/groovy.js          wavy forms and borders, built by rule
+fonts/                Archivo and Newsreader italic (SIL Open Font License), bundled so it works offline
 tools/                DXF and TypeBook extraction (Python); shapes_src.js + make_shapes.cjs for the shapes
 tests/e2e.cjs         Playwright checks
 ```

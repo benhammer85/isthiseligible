@@ -6,7 +6,7 @@
   const BF = window.BF, app = BF.app;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const PASS = ['#e01e2c', '#1d5fd6', '#e59a00'];
+  const PASS = ['#e0442b', '#1f6fb5', '#eaa21a'];
   const view = new BF.View3D($('b-3d'));
   let steps = [], at = 0, flat = false;
 
@@ -27,7 +27,7 @@
     const multiGroup = order.length > 1;
     order.forEach(([g, list], gi) => {
       const passes = [...new Set(list.map((p) => (app.opts.passes ? p.pass : 1)))].sort();
-      const label = multiGroup ? (g ? `Letter ${gi + 1}` : 'Loose pieces') : '';
+      const label = multiGroup ? (g ? `Part ${gi + 1}` : 'Loose pieces') : '';
       passes.forEach((k, pi) => {
         const inPass = list.filter((p) => (app.opts.passes ? p.pass : 1) === k).sort((a, b) => a.y - b.y || a.x - b.x);
         const onPlate = [];
