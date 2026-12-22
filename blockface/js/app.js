@@ -945,7 +945,7 @@
     out.set(png.subarray(0, at)); out.set(chunk, at); out.set(png.subarray(at), at + 21);
     return new Blob([out], { type: 'image/png' });
   }
-  BF.pngBlob = pngBlob;
+  BF.pngBlob = pngBlob; BF.withPhys = withPhys;
 
   /* ---------- toolbar + options ---------- */
   $('act-rot').onclick = () => rotateSel(1);
@@ -973,7 +973,7 @@
   bindOpt('opt-snap', 'snap', Number);
 
   document.addEventListener('keydown', (e) => {
-    if (e.target.matches('input,textarea,select') || !$('build').hidden) return;
+    if (e.target.matches('input,textarea,select') || !$('build').hidden || !$('pb').hidden) return;
     const k = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); undo(); return; }
     if (e.ctrlKey || e.metaKey) return;
@@ -1002,6 +1002,26 @@
     get design() { return design; }, get opts() { return opts; }, get sel() { return sel; }, get view() { return view; },
     analysis: () => analysis, changed, addPiece, rotateSel, flipSel, setPass, autoPasses, undo, fit, toast, previewSVG, validDesign,
     select(uids) { sel = new Set(uids); renderBoard(); renderStatus(); },
+    showExport, closeSheets, INKS,
+    /* the motif for patterns: the selection, or everything on the board */
+    motif() { const list = sel.size ? items().filter((p) => sel.has(p.uid)) : items().slice(); return list.map((p) => Object.assign({}, p)); },
+    /* add pattern stampings: [{pieces:[...]}], each stamping its own group (per source group) */
+    addStampings(stamps, replaceUids) {
+      snapshot();
+      if (replaceUids) { const gone = new Set(replaceUids); design.items = items().filter((p) => !gone.has(p.uid)); }
+      const fresh = new Set();
+      for (const st of stamps) {
+        const gmap = new Map();
+        for (const q of st.pieces) {
+          const key = q.group || 0;
+          if (!gmap.has(key)) gmap.set(key, design.nextGroup++);
+          const p = { uid: design.next++, piece: q.piece, x: q.x, y: q.y, rot: q.rot, flip: !!q.flip, pass: q.pass || 1, group: gmap.get(key) };
+          design.items.push(p); fresh.add(p.uid);
+        }
+      }
+      if (stamps.some((st) => st.pieces.some((q) => (q.pass || 1) > 1)) && !opts.passes) { opts.passes = true; $('opt-passes').checked = true; }
+      sel = fresh; changed(); fit();
+    },
     load(d) { design = validDesign(d); sel.clear(); changed(); fit(); },
   };
 

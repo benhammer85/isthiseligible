@@ -32,13 +32,18 @@ It is plain HTML, CSS and JavaScript. There is no build step and no server.
 - **Library** (top bar) has six tabs:
   - **Letters:** all six TypeBook styles (Standard, Grotesque, Slab, Curved, Bauhaus, Lowercase), switched with the style tabs. **Size → Poster 2× or 3×** builds the letter two or three times as big: the letter is scaled, laid on the 10 mm grid, and each stroke filled with the longest straight bars that fit (#8, #1, #18, #15). Expect a blocky, poster-style letter that needs many stampings.
   - **Wavy:** forms made by rule from the round pieces. Half rings join end to end into one unbroken wave (#9 for small, a wave every 20 mm; #12 for large, every 30 mm). There is a wavy O and C with 1, 3 or 5 waves, a groovy S, an upright wavy line, rings, wave, zigzag and arcade borders, a sunburst, a daisy, a quatrefoil and a star burst.
-  - **Patterns:** repeats a motif: whatever is selected on the board, or the whole board. Layouts are a row, a column, a grid, a ring, or a frame (copies running round the four sides, turned to face out). Each copy can be the same, turn 90°, go upside down every other time, mirror every other time, or (in a grid) shift every other row by half, like brickwork. *Two inks* alternates copies between pass 1 and pass 2 for a two-colour print. Each copy is its own group, so a pattern only ever needs the pieces of one motif. **Pattern** on the selection bar opens this tab.
+  - **Repeat:** a quick repeat of a motif on the board (the full version is the pattern sheet below): whatever is selected on the board, or the whole board. Layouts are a row, a column, a grid, a ring, or a frame (copies running round the four sides, turned to face out). Each copy can be the same, turn 90°, go upside down every other time, mirror every other time, or (in a grid) shift every other row by half, like brickwork. *Two inks* alternates copies between pass 1 and pass 2 for a two-colour print. Each copy is its own group, so a pattern only ever needs the pieces of one motif. **Pattern** on the selection bar opens this tab.
   - **Shapes:** ready-made icons (heart, smiley, star, sun, tree, fish, ghost and more, as 10 mm pixel art), arrows and punctuation sized to match the 60 mm Slab letters.
   - **Emoji & text:** type any emoji, letter or symbol, choose a height, and the app fills its silhouette with pieces. *Dark parts* uses only the dark areas of a colour emoji. *One kit only* stops it reusing pieces in later passes.
   - **Draw:** paint squares on a 10 mm grid and tap *Suggest pieces*.
 
   Shapes, emoji and drawings are all filled by the same engine (`js/solver.js`). It tries every piece in every orientation on the 5 mm grid, and keeps adding the piece that covers the most of what is left without spilling outside. It tries a few weightings and keeps the fill with good coverage and the fewest passes. The percentage shown is how much of the shape the pieces cover.
 - **Letters.** These are the 216 letters and numbers from the TypeBook, in six styles. Tap letters one after another to spell a word: each one lands 10 mm to the right of the last. When a letter needs more than three passes, it is split into rounds of up to three passes, each its own group. Every letter remembers its group, so reusing a piece in a different letter is not flagged, because you stamp one letter at a time. The label under each letter says *One stamp*, *2 passes* or *3 passes*. *N passes or 2 kits* means it needs more than three passes with one kit.
+- **Patterns** (top bar) opens the pattern sheet: a whole sheet of paper (A6 to A3, Letter or a 200 mm square, either way round) filled and framed, shown as it will print.
+  - **Fill:** a motif (from the board, a wavy form, an icon or a single piece) repeated as a straight grid, brick, half-drop, mirrored four ways, pinwheel, random turns (Truchet-style tiles; *Shuffle* picks another layout) or a mandala. Inks can alternate by row, column or checkerboard.
+  - **Border:** round the paper, or round whatever is on the board. An edge motif (turned to suit) runs along all four sides facing out, spaced evenly to fit, optionally mirrored at the middle so each side is symmetrical. A separate corner motif goes in the corners, and single or double ruled lines are built from the bars.
+  - **Placement guide:** a 1:1 sheet with a dashed outline, a centre cross and a number for every stamping, as printed. Print it at 100% and use it under thin paper on a window or light box, or to mark positions. PNG (300 dpi) and SVG export the sheet itself; *Place on board* adds every stamping to the board as its own group.
+  - Each stamping is one press of a motif, so a sheet only ever needs the pieces of one motif at a time. A motif that needs passes of its own keeps them.
 - **Build.** This opens a step-by-step guide in the style of a brick-building instructions app:
   1. A parts list.
   2. One piece per step, with a callout showing the part, its angle and its pass, and the new piece dropping into place.
@@ -123,6 +128,7 @@ js/geometry.js        piece transforms, overlaps, pass planning
 js/app.js             the editor
 js/view3d.js          small canvas 3D renderer for the build guide
 js/build.js           step-by-step build guide
+js/sheet.js           pattern sheet: fills, borders, placement guide
 sw.js, manifest.webmanifest, icons/   home-screen install and offline cache
 js/solver.js          fill-a-shape engine (shapes, emoji, drawings)
 js/shapes.js          generated ready-made shapes

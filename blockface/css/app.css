@@ -200,3 +200,37 @@ h3{font-size:16px;margin:18px 0 8px}
 .gl{white-space:normal}
 #gv-gallery{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 #gv-gallery .gl svg{height:110px}
+
+/* pattern sheet */
+#pb{position:fixed;inset:0;z-index:30;background:var(--panel) var(--grain);display:flex;flex-direction:column}
+#pb-top{display:flex;align-items:center;gap:12px;padding:max(8px,env(safe-area-inset-top)) 16px 8px;border-bottom:3px double var(--line);background:var(--bg)}
+#pb-top h2{margin:0;font-size:20px;font-weight:800;font-stretch:118%}
+#pb-sum{margin-left:auto;font:italic 15px var(--serif);color:var(--mute);text-align:right}
+#pb-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px}
+#pb-stage{min-height:0;display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto}
+#pb-sheet{max-width:100%;max-height:100%;width:auto;height:100%;display:block;box-shadow:0 1px 0 var(--line),0 18px 40px -22px rgb(0 0 0 / .45)}
+#pb-side{overflow:auto;padding:12px 16px max(16px,env(safe-area-inset-bottom));border-left:1px solid var(--line);background:var(--bg) var(--grain)}
+#pb-ctl fieldset{border:0;border-top:1px solid var(--line);margin:0 0 4px;padding:6px 0 8px;display:grid;gap:6px}
+#pb-ctl legend{font-weight:700;font-stretch:112%;padding:0 6px 0 0}
+#pb-ctl label:not(.switch){display:grid;grid-template-columns:7.5em minmax(0,1fr);align-items:center}
+#pb-ctl label select{margin:0;width:100%}
+#pb-info p{margin:6px 0}
+.pb-num{font:600 4px Archivo,sans-serif;fill:#1d1c19;text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#fbfaf6;stroke-width:.8}
+.callout{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid var(--ink);border-radius:6px;padding:10px 12px;margin:4px 0 10px;background:var(--paper)}
+.callout p{margin:0;max-width:52ch}
+#print-host{display:none}
+@media print{
+  body{overflow:visible;background:#fff;display:block}
+  body>*:not(#print-host){display:none!important}
+  #print-host{display:block!important}
+}
+@media (max-width:820px){
+  #pb-main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,46%) minmax(0,1fr)}
+  #pb-side{border-left:0;border-top:1px solid var(--line)}
+  #pb-stage{padding:12px}
+}
+@media (max-width:600px){
+  header h1{font-size:0;gap:0}
+  header h1::before{font-size:22px}
+}
+@media (max-width:600px){#pb-top h2{font-size:17px;white-space:nowrap}#pb-sum{font-size:13px}}

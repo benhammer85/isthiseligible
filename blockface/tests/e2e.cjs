@@ -275,6 +275,43 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   ok(/Proof, 100 × 120 mm/.test(await pg.locator('#edition').textContent()), 'edition line gives the proof size');
   await pg.selectOption('#pv-ink', 'black');
 
+  // --- pattern sheet
+  await pg.evaluate(() => { BF.app.load({ items: [] }); localStorage.removeItem('bf.sheet'); });
+  await pg.click('#btn-sheet');
+  ok(await pg.locator('#pb').isVisible(), 'Patterns opens the pattern sheet');
+  let L = await pg.evaluate(() => { const l = BF.sheet.last; return { W: l.W, H: l.H, kinds: l.stamps.map((s) => s.kind) }; });
+  ok(L.W === 210 && L.H === 297, 'default sheet is A4 portrait');
+  ok(['fill', 'edge', 'corner', 'rule'].every((k) => L.kinds.includes(k)), 'default sheet has a fill, edges, corners and ruled lines');
+  const inside = await pg.evaluate(() => BF.sheet.last.stamps.every((s) => s.pieces.every((p) => { const b = BF.bounds(p); return b.x >= 14.9 && b.y >= 14.9 && b.x + b.w <= 195.1 && b.y + b.h <= 282.1; })));
+  ok(inside, 'every stamping sits inside the 15 mm margin');
+  await pg.selectOption('#pb-paper', 'a3'); await pg.selectOption('#pb-orient', 'land');
+  L = await pg.evaluate(() => ({ W: BF.sheet.last.W, H: BF.sheet.last.H }));
+  ok(L.W === 420 && L.H === 297, 'A3 landscape is 420 × 297 mm');
+  for (const r of ['grid', 'brick', 'halfdrop', 'mirror', 'pinwheel', 'mandala']) {
+    await pg.selectOption('#pb-repeat', r);
+    const n = await pg.evaluate(() => BF.sheet.last.stamps.filter((s) => s.kind === 'fill').length);
+    ok(n > 0, `${r} repeat fills the sheet (${n} stampings)`);
+  }
+  const fillOv = await pg.evaluate(() => { const st = BF.sheet.last.stamps.filter((s) => s.kind === 'fill'); let bad = 0; for (let i = 0; i < st.length; i++) for (let j = i + 1; j < st.length; j++) { const a = BF.designBounds(st[i].pieces), b = BF.designBounds(st[j].pieces); if (Math.hypot(a.x + a.w / 2 - b.x - b.w / 2, a.y + a.h / 2 - b.y - b.h / 2) < 1) bad++; } return bad; });
+  ok(fillOv === 0, 'mandala copies do not stack on each other');
+  await pg.selectOption('#pb-paper', 'a4'); await pg.selectOption('#pb-orient', 'port'); await pg.selectOption('#pb-repeat', 'grid');
+  await pg.click('#pb-guide');
+  ok(/Placement guide/.test(await pg.locator('#ex-title').textContent()), 'placement guide opens as an export');
+  const gsv = await pg.evaluate(() => BF.sheet.lastSVG);
+  ok(/width="210mm" height="297mm"/.test(gsv) && (gsv.match(/<text/g) || []).length > 20, 'guide is 210 × 297 mm with a number for each stamping');
+  await pg.keyboard.press('Escape');
+  await pg.click('#btn-sheet'); await pg.click('#pb-place');
+  const placed = await pg.evaluate(() => ({ n: BF.app.design.items.length, ok: BF.app.analysis().ok, groups: new Set(BF.app.design.items.map((p) => p.group)).size }));
+  ok(placed.n > 30 && placed.ok, `placing the sheet puts ${placed.n} pieces on the board with no warnings`);
+  await pg.evaluate(() => { BF.app.load({ items: [] }); BF.placeTemplate(BF.TEMPLATES.find((t) => t.style === 'slab' && t.char === 'O')); });
+  await pg.click('#btn-sheet'); await pg.selectOption('#pb-around', 'design');
+  const ar = await pg.evaluate(() => { const l = BF.sheet.last; const d = l.stamps.find((s) => s.kind === 'design'); return { has: !!d, W: l.W, H: l.H }; });
+  ok(ar.has && ar.W < 210, `border round the design frames the O (${ar.W} × ${ar.H} mm)`);
+  await pg.click('#pb-place');
+  const after = await pg.evaluate(() => { const o = BF.app.design.items.filter((p) => p.group === 1); return { n: BF.app.design.items.length, o: o.length }; });
+  ok(after.n > after.o && after.o > 0, 'the frame is added round the letter, which stays put');
+  await pg.evaluate(() => localStorage.removeItem('bf.sheet'));
+
   ok(errs.length === 0, 'no script errors: ' + errs.join(' | '));
 
   // --- phone

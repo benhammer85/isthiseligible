@@ -16,6 +16,7 @@
   <h1>BlockFace <i>stamp studio</i></h1>
   <nav>
     <button id="btn-letters" class="primary">Library</button>
+    <button id="btn-sheet">Patterns</button>
     <button id="btn-build">Build</button>
     <button id="btn-preview">Print</button>
     <button id="btn-menu" aria-label="Menu">Menu</button>
@@ -77,7 +78,7 @@
     <div id="lib-tabs" class="tabs seg" role="tablist">
       <button role="tab" data-lib="letters" aria-selected="true">Letters</button>
       <button role="tab" data-lib="wavy" aria-selected="false">Wavy</button>
-      <button role="tab" data-lib="pattern" aria-selected="false">Patterns</button>
+      <button role="tab" data-lib="pattern" aria-selected="false">Repeat</button>
       <button role="tab" data-lib="shapes" aria-selected="false">Shapes</button>
       <button role="tab" data-lib="emoji" aria-selected="false">Emoji &amp; text</button>
       <button role="tab" data-lib="draw" aria-selected="false">Draw</button>
@@ -104,6 +105,7 @@
     </section>
 
     <section id="lib-pattern" class="lib" hidden>
+      <div class="callout"><p>For a whole sheet with fills, borders, corners and a printable placement guide, use the pattern sheet.</p><button id="pb-open" class="primary">Open pattern sheet</button></div>
       <p id="pt-src" class="note"></p>
       <div class="row wrap">
         <label>Layout <select id="pt-mode"><option value="row">Row</option><option value="col">Column</option><option value="grid">Grid</option><option value="ring">Ring</option><option value="frame">Frame</option></select></label>
@@ -200,6 +202,56 @@
   </div>
 </div>
 
+<!-- pattern sheet builder -->
+<div id="pb" hidden>
+  <div id="pb-top">
+    <button id="pb-close">Done</button>
+    <h2>Pattern sheet</h2>
+    <span id="pb-sum"></span>
+  </div>
+  <div id="pb-main">
+    <div id="pb-stage"><svg id="pb-sheet" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297"></svg></div>
+    <div id="pb-side">
+      <form id="pb-ctl" onsubmit="return false">
+        <fieldset><legend>Paper</legend>
+          <label>Size <select id="pb-paper"><option value="a6">A6</option><option value="a5">A5</option><option value="a4">A4</option><option value="a3">A3</option><option value="letter">Letter</option><option value="sq">Square, 200 mm</option></select></label>
+          <label>Turn <select id="pb-orient"><option value="port">Portrait</option><option value="land">Landscape</option></select></label>
+          <label>Margin <select id="pb-margin"><option value="5">5 mm</option><option value="10">10 mm</option><option value="15">15 mm</option><option value="20">20 mm</option><option value="30">30 mm</option></select></label>
+        </fieldset>
+        <fieldset><legend>Fill</legend>
+          <label>Motif <select id="pb-fill"></select></label>
+          <label>Repeat <select id="pb-repeat"><option value="grid">Straight grid</option><option value="brick">Brick</option><option value="halfdrop">Half-drop</option><option value="mirror">Mirrored four ways</option><option value="pinwheel">Pinwheel</option><option value="truchet">Random turns (tiles)</option><option value="mandala">Mandala</option></select></label>
+          <label>Shuffle <select id="pb-seed"><option value="1">Layout 1</option><option value="2">Layout 2</option><option value="3">Layout 3</option><option value="4">Layout 4</option><option value="5">Layout 5</option><option value="6">Layout 6</option><option value="7">Layout 7</option><option value="8">Layout 8</option></select></label>
+          <label>Copies per ring <select id="pb-count"><option>4</option><option>6</option><option>8</option><option>12</option></select></label>
+          <label>Gap <select id="pb-gap"><option value="0">0 mm</option><option value="5">5 mm</option><option value="10">10 mm</option><option value="15">15 mm</option><option value="20">20 mm</option><option value="30">30 mm</option></select></label>
+          <label>Ink <select id="pb-fink"><option value="1" selected>Vermilion</option><option value="2">Blue</option><option value="3">Marigold</option></select></label>
+          <label>Alternate <select id="pb-alt"><option value="none">No</option><option value="rows">By row</option><option value="cols">By column</option><option value="checker">Checkerboard</option></select></label>
+          <label>With <select id="pb-fink2"><option value="1">Vermilion</option><option value="2" selected>Blue</option><option value="3">Marigold</option></select></label>
+        </fieldset>
+        <fieldset><legend>Border</legend>
+          <label>Border <select id="pb-around"><option value="off">None</option><option value="paper">Round the paper</option><option value="design">Round my design</option></select></label>
+          <label>Edge motif <select id="pb-edge"></select></label>
+          <label>Edge turn <select id="pb-eturn"><option value="0">As drawn</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
+          <label>Edge spacing <select id="pb-espace"><option value="0">Touching</option><option value="5">5 mm</option><option value="10">10 mm</option><option value="20">20 mm</option></select></label>
+          <label>Corners <select id="pb-corner"></select></label>
+          <label class="switch"><input type="checkbox" id="pb-mirrorMid"> Mirror at the middle</label>
+          <label>Ruled lines <select id="pb-rules"><option value="none">None</option><option value="single">Single</option><option value="double">Double</option></select></label>
+          <label>Ink <select id="pb-bink"><option value="1" selected>Vermilion</option><option value="2">Blue</option><option value="3">Marigold</option></select></label>
+        </fieldset>
+      </form>
+      <label class="switch"><input type="checkbox" id="pb-nums"> Show stamping order</label>
+      <div id="pb-info" class="note"></div>
+      <div class="row wrap">
+        <button id="pb-guide" class="primary">Placement guide</button>
+        <button id="pb-png">PNG</button>
+        <button id="pb-svg">SVG</button>
+        <button id="pb-place">Place on board</button>
+        <button id="pb-reset">Reset</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- LEGO-style build guide -->
 <div id="build" hidden>
   <div id="b-top">
@@ -229,6 +281,7 @@
 <script src="js/view3d.js"></script>
 <script src="js/app.js"></script>
 <script src="js/build.js"></script>
+<script src="js/sheet.js"></script>
 <script>
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
