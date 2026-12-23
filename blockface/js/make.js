@@ -329,12 +329,13 @@
     $('mk-over').value = String(st.over || 0); $('mk-cap').checked = !!st.cap; $('mk-pop').checked = !!st.pop;
     $('mk-edition').value = st.edition || '';
   }
-  function open() {
+  function open(keep) {
     $('mk-style').innerHTML = BF.STYLES.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
     inkOptions();
     fill();
     app.closeSheets(); $('sheet-make').hidden = false;
-    chosen = 0; render(true); remember();
+    if (keep === true && word && word.all.length) render(false); else { chosen = 0; render(true); }
+    remember();
     renderLikes(); showIdeas();
   }
 
@@ -361,8 +362,8 @@
   }
   function navState() {
     $('mk-back').disabled = hi <= 0; $('mk-fwd').disabled = hi >= hist.length - 1;
-    const liked = likes().some((l) => key(l.snap) === key(snap()));
-    $('mk-like').setAttribute('aria-pressed', String(liked)); $('mk-like').textContent = liked ? '♥ Liked' : '♡ Like';
+    const liked = word && word.all.length ? isHearted() : false;
+    $('mk-like').setAttribute('aria-pressed', String(liked)); $('mk-like').textContent = liked ? '♥ Hearted' : '♡ Heart';
   }
   function palettes() {
     const own = app.ownedInks();
@@ -373,7 +374,16 @@
     return pairs.length ? pairs : [[own[0], own[0]]];
   }
   function surprise(rng) {
-    const R = rng || Math.random, pk = (a) => a[Math.floor(R() * a.length)];
+    const R = rng || Math.random;
+    surpriseState(R);
+    fill(); render(true);
+    if (!st.noBorder) { chosen = Math.floor(R() * borders.length); render(false); }
+    remember();
+    return idea();
+  }
+  /* a new look in st alone: style, layout, inks, a trick; nothing drawn */
+  function surpriseState(R) {
+    const pk = (a) => a[Math.floor(R() * a.length)];
     const text = st.text.trim() ? st.text : pk(WORDS).replace(/\\n/g, '\n');
     const [a, b] = pk(palettes());
     const n = text.replace(/\s/g, '').length;
@@ -397,10 +407,6 @@
     if (layout === 'lines' && a !== b && n >= 3) tricks.push(() => { st.style = pk(['grotesque', 'bauhaus', 'lowercase']); st.cap = true; st.tall = st.wide = 0; });
     st.over = 0; st.cap = false; st.pop = false;
     if (tricks.length && R() < 0.55) pk(tricks)();
-    fill(); render(true);
-    if (!st.noBorder) { chosen = Math.floor(R() * borders.length); render(false); }
-    remember();
-    return idea();
   }
   /* the idea in words, for the toast */
   function idea() {
@@ -444,27 +450,117 @@
       () => { st.over = st.over === 2 ? 0 : 2; return st.over ? 'carved' : 'not carved'; },
       () => { st.lines = st.lines === 'accent' ? 'one' : 'accent'; st.seed = 1 + Math.floor(Math.random() * 999); return st.lines === 'accent' ? 'one accent' : 'one ink'; },
       () => { st.lines = st.lines === 'curves' ? 'one' : 'curves'; return st.lines === 'curves' ? 'curves in the second ink' : 'one ink'; });
-    const picked = []; const pool = moves.slice();
-    while (picked.length < 2 && pool.length) picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]());
+    const picked = []; const pool = moves.slice(), was = JSON.stringify(st);
+    // two moves, and more if they happened to cancel out
+    while ((picked.length < 2 || JSON.stringify(st) === was) && pool.length) picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]());
     fill(); render(true);
     if (!st.noBorder) { chosen = Math.floor(Math.random() * borders.length); render(false); }
     remember();
     app.toast('Remix: ' + picked.join(', '));
   }
-  const likes = () => store.get('bf.make.likes', []);
-  function toggleLike() {
-    const L = likes(), x = snap(), k = key(x), i = L.findIndex((l) => key(l.snap) === k);
-    if (i >= 0) L.splice(i, 1);
-    else { L.unshift({ snap: x, svg: BF.sheet.sheetSVG(frame(chosen), 'view', true, {}) }); if (L.length > 24) L.pop(); }
-    store.set('bf.make.likes', L);
-    if (i < 0 && store.get('bf.make.likes', []).length !== L.length) { L.forEach((l) => { l.svg = ''; }); store.set('bf.make.likes', L); }
-    renderLikes(); navState();
-    app.toast(i >= 0 ? 'Removed from your likes' : 'Saved to your likes, below');
+  /* ---------- your prints: hearted and stamped looks, kept on this device ---------- */
+  const PK = 'bf.prints';
+  function prints() {
+    let P = store.get(PK, null);
+    if (!Array.isArray(P)) { // likes from before become hearted prints
+      P = store.get('bf.make.likes', []).map((l, i) => ({ id: 'p' + Date.now().toString(36) + i, snap: l.snap, hearted: true, at: Date.now() - i, boards: [] }));
+      store.set(PK, P);
+    }
+    return P;
   }
+  const savePrints = (P) => store.set(PK, P);
+  const findPrint = (x) => prints().find((p) => key(p.snap) === key(x));
+  function upsert(x, patch) {
+    const P = prints(), k = key(x);
+    let p = P.find((q) => key(q.snap) === k);
+    if (!p) { p = { id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4), snap: JSON.parse(JSON.stringify(x)), at: Date.now(), boards: [] }; P.unshift(p); }
+    Object.assign(p, patch);
+    if (!p.hearted && !p.stamped && !(p.boards || []).length) P.splice(P.indexOf(p), 1);
+    savePrints(P);
+    return P.includes(p) ? p : null;
+  }
+  const heart = (x, on) => upsert(x || snap(), { hearted: on !== false });
+  const isHearted = (x) => { const p = findPrint(x || snap()); return !!(p && p.hearted); };
+  function removePrint(id) { savePrints(prints().filter((p) => p.id !== id)); }
+  function boardsList() { return store.get('bf.boards', []); }
+  function addBoard(name) { const B = boardsList(); if (name && !B.includes(name)) { B.push(name); store.set('bf.boards', B); } return B; }
+  function toBoard(x, name, on) {
+    const p = findPrint(x) || upsert(x, { hearted: true });
+    const b = new Set(p.boards || []); if (on === false) b.delete(name); else { b.add(name); addBoard(name); }
+    return upsert(x, { boards: [...b] });
+  }
+  function backup() { return { blockface: 'prints', version: 1, prints: prints(), boards: boardsList() }; }
+  function restoreBackup(d) {
+    if (!d || !Array.isArray(d.prints)) throw new Error('Not a BlockFace backup');
+    const P = prints(), have = new Set(P.map((p) => key(p.snap)));
+    let n = 0;
+    for (const p of d.prints) if (p && p.snap && p.snap.st && !have.has(key(p.snap))) { P.push(p); n++; }
+    savePrints(P); (d.boards || []).forEach(addBoard);
+    return n;
+  }
+  const likes = () => prints().filter((p) => p.hearted).map((p) => ({ snap: p.snap, svg: '' }));
+  function toggleLike() {
+    const on = !isHearted();
+    heart(snap(), on);
+    renderLikes(); navState();
+    app.toast(on ? 'Hearted: it is in Your prints' : 'Removed from your hearts');
+  }
+  /* a look drawn without touching what is on screen */
+  const lookSVG = () => BF.sheet.sheetSVG(frame(chosen), 'view', true, { joins: st.joins, grain: true });
+  function withState(fn) {
+    const save = [st, word, borders, chosen];
+    try { return fn(); } finally { [st, word, borders, chosen] = save; }
+  }
+  function snapSVG(x) {
+    return withState(() => {
+      st = Object.assign({}, x.st); word = build();
+      borders = (x.borders || []).map((b) => Object.assign({}, b)); chosen = x.chosen || 0;
+      if (!st.noBorder && word.all.length && !borders[chosen]) { makeBorders(); chosen = 0; }
+      return word.all.length ? lookSVG() : '';
+    });
+  }
+  /* deal n looks for these words; keep holds what stays: letters, inks, border */
+  function deal(n, keep, text, rng) {
+    keep = keep || {}; const R = rng || Math.random;
+    const base = Object.assign({}, st, text != null ? { text } : {}), bb = borders.map((b) => Object.assign({}, b)), bc = chosen;
+    const out = [];
+    withState(() => {
+      for (let i = 0; i < n * 2 && out.length < n; i++) {
+        st = Object.assign({}, base); surpriseState(R);
+        if (keep.letters) for (const k of ['style', 'tall', 'wide', 'layout', 'scale']) st[k] = base[k];
+        if (keep.inks) for (const k of ['ink', 'ink2', 'bink']) st[k] = base[k];
+        if (keep.border) st.noBorder = base.noBorder;
+        word = build();
+        if (!word.all.length) continue;
+        if (keep.border && !base.noBorder && bb[bc]) { borders = bb.map((b) => Object.assign({}, b)); chosen = bc; }
+        else { borders = []; chosen = 0; if (!st.noBorder) { makeBorders(); chosen = 1 + Math.floor(R() * (borders.length - 1)); } }
+        const x = snap();
+        if (out.some((o) => key(o.snap) === key(x))) continue;
+        out.push({ snap: x, svg: lookSVG(), idea: idea() });
+      }
+    });
+    return out;
+  }
+  /* change the look on screen, keeping its border */
+  function set(patch) {
+    Object.assign(st, patch);
+    fill(); word = build();
+    if (!st.noBorder && word.all.length && !borders[chosen]) { makeBorders(); chosen = 1; }
+    render(false); remember();
+  }
+  function newBorder(wavy) {
+    st.noBorder = false; fill(); word = build(); makeBorders();
+    if (wavy) { const base = baseOpts(); for (let i = 0; i < 8; i++) { const r = BF.sheet.randomBorder(base, 4); if (/^g:/.test(r.edge)) { borders[1] = r; break; } } }
+    chosen = wavy ? 1 : 1 + Math.floor(Math.random() * (borders.length - 1)); render(false); remember();
+  }
+  function current() {
+    return { snap: snap(), svg: word && word.all.length ? lookSVG() : '', idea: idea(), info: $('mk-info').textContent, presses: word ? word.stamps.length + (st.noBorder ? 0 : frame(chosen).stamps.filter((s) => s.kind !== 'design').length) : 0 };
+  }
+  function load(x) { restore(x); remember(); }
   function renderLikes() {
     const L = likes();
     $('mk-likes-box').hidden = !L.length;
-    $('mk-likes').innerHTML = L.map((l, i) => `<div class="mk-lk"><button class="gl" data-like="${i}" aria-label="Open liked design ${i + 1}">${l.svg || esc(l.snap.st.text)}</button><button class="x" data-unlike="${i}" aria-label="Remove from likes">×</button></div>`).join('');
+    $('mk-likes').innerHTML = L.slice(0, 24).map((l, i) => `<div class="mk-lk"><button class="gl" data-like="${i}" aria-label="Open liked design ${i + 1}">${snapSVG(l.snap) || esc(l.snap.st.text)}</button><button class="x" data-unlike="${i}" aria-label="Remove from likes">×</button></div>`).join('');
   }
 
   /* ---------- ideas: words to try, and things to say ---------- */
@@ -588,6 +684,7 @@
       const label = s.kind === 'edge' ? `border stamp ${n} of ${of}` : s.kind === 'corner' ? `corner ${n} of ${of}` : s.kind === 'rule' ? `ruled line, bar ${n} of ${of}` : `stamp ${n}`;
       stamps.push({ label, pieces: s.pieces.map((p) => Object.assign({}, p, { x: Math.round((p.x + sx) * 100) / 100, y: Math.round((p.y + sy) * 100) / 100, group: p.group || 0 })) });
     }
+    upsert(snap(), { stamped: Date.now(), at: Date.now() });
     const had = app.design.items.length;
     app.closeSheets();
     app.addStampings(stamps, 'all');
@@ -609,13 +706,14 @@
   $('mk-like').onclick = toggleLike;
   $('mk-likes').addEventListener('click', (e) => {
     const o = e.target.closest('[data-like]'), x = e.target.closest('[data-unlike]');
-    if (x) { const L = likes(); L.splice(+x.dataset.unlike, 1); store.set('bf.make.likes', L); renderLikes(); navState(); return; }
+    if (x) { heart(likes()[+x.dataset.unlike].snap, false); renderLikes(); navState(); return; }
     if (o) { restore(likes()[+o.dataset.like].snap); remember(); }
   });
   $('mk-cons').onclick = () => { const L = frame(chosen); BF.modular.exportSheet(L.stamps.flatMap((x) => x.pieces), st.text.split(/\n/)[0]); };
   $('mk-shuffle').onclick = () => { makeBorders(); chosen = 1; render(false); remember(); };
   $('mk-borders').addEventListener('click', (e) => { const b = e.target.closest('[data-b]'); if (b) { chosen = +b.dataset.b; render(false); remember(); } });
   $('mk-go').onclick = go;
-  $('btn-make').onclick = open;
-  BF.make = { open, typeset, compose, poster, go, surprise, today, remix, toggleLike, tell, get st() { return st; }, back: () => $('mk-back').click(), get history() { return hist; }, get word() { return word; }, get chosen() { return chosen; } };
+  $('mk-style').innerHTML = BF.STYLES.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join(''); // the flow sets looks before this sheet is ever opened
+  $('btn-make').onclick = () => open();
+  BF.make = { deal, load, set, current, newBorder, snapSVG, prints, heart, isHearted, findPrint, removePrint, boards: boardsList, addBoard, toBoard, backup, restoreBackup, key, PALETTES, palettes, open, typeset, compose, poster, go, surprise, today, remix, toggleLike, tell, get st() { return st; }, back: () => $('mk-back').click(), get history() { return hist; }, get word() { return word; }, get chosen() { return chosen; } };
 })();

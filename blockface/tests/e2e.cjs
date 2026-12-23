@@ -10,6 +10,9 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   const pg = await ctx.newPage();
   const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
   await pg.goto(url); await pg.waitForTimeout(300);
+  const tool = (sel, page = pg) => page.evaluate((s) => document.querySelector(s).click(), sel); // board tools sit under Board ▾
+  ok(await pg.locator('#home').isVisible() && !(await pg.locator('#main').isVisible()), 'the app opens on Your prints');
+  await pg.evaluate(() => BF.flow.hideHome());
   // start from an empty board
   await pg.evaluate(() => { BF.app.load({ items: [] }); });
   const st = () => pg.evaluate(() => BF.app.design.items.map((p) => ({ ...p })));
@@ -157,7 +160,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
 
   // --- letters: gallery and spelling a word
   await pg.evaluate(() => BF.app.load({ items: [] }));
-  await pg.click('#btn-letters');
+  await tool('#btn-letters');
   let total = 0;
   for (const sid of ['standard', 'grotesque', 'slab', 'curved', 'bauhaus', 'lowercase']) {
     await pg.click(`#style-tabs [data-style="${sid}"]`);
@@ -167,7 +170,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   await pg.click('#style-tabs [data-style="slab"]');
   await pg.screenshot({ path: require('path').join(require('os').tmpdir(), 'bf-gallery.png') });
   await pg.click('#gallery [data-char="H"]');
-  await pg.click('#btn-letters'); await pg.click('#gallery [data-char="I"]');
+  await tool('#btn-letters'); await pg.click('#gallery [data-char="I"]');
   const word = await st();
   const groups = [...new Set(word.map((p) => p.group))];
   const gx = groups.map((g) => Math.min(...word.filter((p) => p.group === g).map((p) => p.x)));
@@ -179,7 +182,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   await pg.evaluate(() => BF.app.load({ items: [] }));
   ok(!(await pg.locator('#lib-tabs [data-lib="shapes"]').count()), 'the shapes tab is gone');
   ok(!(await pg.locator('#lib-tabs [data-lib="emoji"]').count()), 'the emoji tab is gone');
-  await pg.click('#btn-letters'); await pg.click('#lib-tabs [data-lib="draw"]'); await pg.click('#dr-clear');
+  await tool('#btn-letters'); await pg.click('#lib-tabs [data-lib="draw"]'); await pg.click('#dr-clear');
   const cell = async (i) => pg.locator(`#dr-grid [data-i="${i}"]`).click();
   for (const i of [9, 10, 11, 12, 17, 25, 33, 41]) await cell(i); // an upside-down L: bar of 4, stem of 4 (8x8 grid)
   await pg.click('#dr-go');
@@ -187,14 +190,14 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   ok(/cover 100%.*one stamp/.test(await pg.textContent('#dr-info')), `drawn shape is fully covered (${await pg.textContent('#dr-info')})`);
   await pg.screenshot({ path: require('path').join(require('os').tmpdir(), 'bf-draw.png') });
   await pg.click('#dr-place');
-  await pg.click('#btn-letters'); await pg.click('#lib-tabs [data-lib="letters"]');
+  await tool('#btn-letters'); await pg.click('#lib-tabs [data-lib="letters"]');
   await pg.click('#sheet-letters [data-close]');
   await pg.evaluate(() => BF.app.load({ items: [] }));
-  await pg.click('#btn-letters'); await pg.click('#style-tabs [data-style="slab"]'); await pg.click('#gallery [data-char="H"]');
-  await pg.click('#btn-letters'); await pg.click('#gallery [data-char="I"]');
+  await tool('#btn-letters'); await pg.click('#style-tabs [data-style="slab"]'); await pg.click('#gallery [data-char="H"]');
+  await tool('#btn-letters'); await pg.click('#gallery [data-char="I"]');
 
   // --- build guide
-  await pg.click('#btn-build');
+  await tool('#btn-build');
   const nSteps = await pg.evaluate(() => BF.build.steps.length);
   ok(nSteps === word.length + 2 + groups.length * 1 + (await pg.evaluate(() => new Set(BF.app.design.items.map((p) => p.group + '/' + p.pass)).size)) - groups.length, `build guide has a step per piece plus parts, stamp and finish steps (${nSteps})`);
   await pg.screenshot({ path: require('path').join(require('os').tmpdir(), 'bf-build0.png') });
@@ -224,7 +227,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   const wo = gv.find((g) => g.id === 'O3small');
   ok(wo && wo.ov === 0 && Math.round(wo.w) === 70 && Math.round(wo.h) === 70, `wavy O (3 waves) is 70 × 70 mm with no overlaps (${wo && wo.w}×${wo && wo.h}, ${wo && wo.ov})`);
   ok(gv.filter((g) => !g.id.startsWith('zig')).every((g) => g.ov === 0), 'wavy forms other than the zigzag have no overlapping pieces');
-  await pg.click('#btn-letters'); await pg.click('[data-lib=wavy]');
+  await tool('#btn-letters'); await pg.click('[data-lib=wavy]');
   ok(await pg.locator('#gv-gallery .gl').count() === 12, 'wavy gallery shows 12 forms');
   await pg.locator('#gv-gallery .gl').first().click();
   ok((await st()).filter((p) => p.piece === 9).length === 6, 'placing the wavy O puts six half rings on the board');
@@ -232,7 +235,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   // --- patterns: a row of 4 copies of one letter, each its own group
   await pg.evaluate(() => { BF.app.load({ items: [] }); BF.placeTemplate(BF.TEMPLATES.find((t) => t.style === 'slab' && t.char === 'L')); BF.app.select([]); });
   const nL = (await st()).length;
-  await pg.click('#btn-letters'); await pg.click('[data-lib=pattern]');
+  await tool('#btn-letters'); await pg.click('[data-lib=pattern]');
   await pg.selectOption('#pt-mode', 'row'); await pg.selectOption('#pt-n', '4'); await pg.selectOption('#pt-gap', '10');
   await pg.click('#pt-place');
   let ps = await st();
@@ -240,13 +243,13 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   ok(await pg.evaluate(() => BF.app.analysis().ok), 'pattern copies raise no repeat or overlap warnings');
   await pg.evaluate(() => { BF.app.load({ items: [{ piece: 2, x: 0, y: 0 }] }); BF.app.select([]); });
   await pg.click('#act-undo').catch(() => {});
-  await pg.click('#btn-letters'); await pg.click('[data-lib=pattern]');
+  await tool('#btn-letters'); await pg.click('[data-lib=pattern]');
   await pg.selectOption('#pt-mode', 'ring'); await pg.selectOption('#pt-n', '8');
   await pg.click('#pt-place');
   ps = await st();
   ok(ps.length === 8 && new Set(ps.map((p) => p.rot)).size === 8, 'ring pattern: 8 copies at 8 angles');
   await pg.evaluate(() => { BF.app.load({ items: [{ piece: 15, x: 0, y: 0 }] }); BF.app.select([]); });
-  await pg.click('#btn-letters'); await pg.click('[data-lib=pattern]');
+  await tool('#btn-letters'); await pg.click('[data-lib=pattern]');
   await pg.selectOption('#pt-mode', 'frame'); await pg.selectOption('#pt-n', '4'); await pg.selectOption('#pt-rows', '3');
   await pg.click('#pt-place');
   ok((await st()).length === 14, 'frame pattern 4 across, 3 down makes 14 copies');
@@ -270,7 +273,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
 
   // --- pattern sheet
   await pg.evaluate(() => { BF.app.load({ items: [] }); localStorage.removeItem('bf.sheet'); });
-  await pg.click('#btn-sheet');
+  await tool('#btn-sheet');
   ok(await pg.locator('#pb').isVisible(), 'Patterns opens the pattern sheet');
   let L = await pg.evaluate(() => { const l = BF.sheet.last; return { W: l.W, H: l.H, kinds: l.stamps.map((s) => s.kind) }; });
   ok(L.W === 210 && L.H === 297, 'default sheet is A4 portrait');
@@ -297,11 +300,11 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   const gsv = await pg.evaluate(() => BF.sheet.lastSVG);
   ok(/width="210mm" height="297mm"/.test(gsv) && (gsv.match(/<text/g) || []).length > 20, 'guide is 210 × 297 mm with a number for each stamping');
   await pg.keyboard.press('Escape');
-  await pg.click('#btn-sheet'); await pg.click('#pb-place');
+  await tool('#btn-sheet'); await pg.click('#pb-place');
   const placed = await pg.evaluate(() => ({ n: BF.app.design.items.length, ok: BF.app.analysis().ok, groups: new Set(BF.app.design.items.map((p) => p.group)).size }));
   ok(placed.n > 30 && placed.ok, `placing the sheet puts ${placed.n} pieces on the board with no warnings`);
   await pg.evaluate(() => { BF.app.load({ items: [] }); BF.placeTemplate(BF.TEMPLATES.find((t) => t.style === 'slab' && t.char === 'O')); });
-  await pg.click('#btn-sheet'); await pg.click('#pb-reset'); await pg.selectOption('#pb-around', 'design');
+  await tool('#btn-sheet'); await pg.click('#pb-reset'); await pg.selectOption('#pb-around', 'design');
   const ar = await pg.evaluate(() => { const l = BF.sheet.last; const d = l.stamps.find((s) => s.kind === 'design'); return { has: !!d, W: l.W, H: l.H }; });
   ok(ar.has && ar.W < 210, `border round the design frames the O (${ar.W} × ${ar.H} mm)`);
   await pg.click('#pb-place');
@@ -311,7 +314,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
 
   // --- make a print: type, pick a border, get the steps
   await pg.evaluate(() => localStorage.removeItem('bf.make'));
-  await pg.click('#btn-make');
+  await tool('#btn-make');
   await pg.fill('#mk-text', 'Hi yo'); await pg.waitForTimeout(700);
   const wd = await pg.evaluate(() => { const w = BF.make.word; return { n: w.stamps.length, bottoms: w.stamps.map((s) => { const b = BF.designBounds(s.pieces); return Math.round(b.y + b.h); }), xs: w.stamps.map((s) => BF.designBounds(s.pieces).x) }; });
   ok(wd.n === 4, `typing "Hi yo" sets 4 letters (${wd.n})`);
@@ -354,15 +357,15 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   ok(/in (vermilion|blue)/.test(await pg.evaluate(() => BF.build.steps.find((s) => s.kind === 'stamp').inkName ? 'in ' + BF.build.steps.find((s) => s.kind === 'stamp').inkName : '')), 'stamp steps name the ink');
   await pg.click('#b-close'); await pg.evaluate(() => BF.app.undo());
   // inspiration: surprise me, back, like
-  await pg.evaluate(() => { localStorage.removeItem('bf.make.likes'); BF.make.open(); });
+  await pg.evaluate(() => { localStorage.removeItem('bf.make.likes'); localStorage.removeItem('bf.prints'); BF.make.open(); });
   const h0 = await pg.evaluate(() => BF.make.history.length);
   await pg.click('#mk-surprise'); await pg.waitForTimeout(500); await pg.click('#mk-surprise'); await pg.waitForTimeout(500);
   ok(await pg.evaluate(() => BF.make.history.length) === h0 + 2, 'each surprise is remembered');
   const cur = await pg.evaluate(() => JSON.stringify(BF.make.history[BF.make.history.length - 1].st));
   await pg.click('#mk-like');
-  ok((await pg.locator('#mk-likes .mk-lk').count()) === 1 && (await pg.textContent('#mk-like')).includes('Liked'), 'Like saves the design to your likes');
+  ok((await pg.locator('#mk-likes .mk-lk').count()) === 1 && (await pg.textContent('#mk-like')).includes('Hearted'), 'Like saves the design to your likes');
   await pg.click('#mk-back'); await pg.waitForTimeout(400);
-  ok((await pg.textContent('#mk-like')).includes('Like') && !(await pg.textContent('#mk-like')).includes('Liked'), 'Back returns to the design before');
+  ok((await pg.textContent('#mk-like')).includes('♡ Heart') && !(await pg.textContent('#mk-like')).includes('Hearted'), 'Back returns to the design before');
   await pg.click('#mk-likes [data-like="0"]'); await pg.waitForTimeout(400);
   ok(await pg.evaluate((c) => JSON.stringify(BF.make.history[BF.make.history.length - 1].st) === c, cur), 'tapping a like brings it back');
   await pg.click('#mk-likes [data-unlike="0"]');
@@ -406,7 +409,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   ok(await pg.evaluate(() => BF.app.opts.mirror === false && BF.app.opts.method === 'piece'), 'piece by piece turns the mirror off');
   await pg.evaluate(() => BF.app.load({ items: [{ piece: 15, x: 0, y: 0 }, { piece: 15, x: 5, y: 0 }, { piece: 8, x: 30, y: 0 }] }));
   ok(await pg.evaluate(() => BF.app.analysis().ok), 'piece by piece: reusing and overlapping pieces is fine');
-  await pg.click('#btn-build');
+  await tool('#btn-build');
   const pss = await pg.evaluate(() => BF.build.steps.map((s) => s.kind).join());
   ok(pss === 'parts,press,press,press,done', `piece by piece: one press per step (${pss})`);
   ok(/Ink #15/.test(await pg.textContent('#b-msg')) || (await pg.evaluate(() => { BF.build.go(1); return /Ink #/.test(document.getElementById('b-msg').textContent); })), 'press steps say ink this piece and press it');
@@ -436,7 +439,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   ok(ex.gEx === 40 && ex.sEx === 80, `! is as tall as the style's letters (grotesque ${ex.gEx}, standard ${ex.sEx})`);
   ok(ex.hang, 'the comma hangs below the line');
   ok(ex.miss.length === 0, 'Make sets accents and punctuation with nothing missing: ' + ex.miss.join(''));
-  await pg.locator('#btn-letters').click(); await pg.locator('#lib-tabs [data-lib="letters"]').click(); await pg.locator('#style-tabs [data-style="standard"]').click();
+  await tool('#btn-letters'); await pg.locator('#lib-tabs [data-lib="letters"]').click(); await pg.locator('#style-tabs [data-style="standard"]').click();
   ok(await pg.locator('#gallery .gl-sep').count() === 1 && await pg.locator('#gallery [data-char="É"]').count() === 1, 'letters gallery shows the built characters after the TypeBook ones');
 
   // --- tall (stretched) letters
@@ -525,6 +528,46 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   ok(sp.split(',').length >= 3, 'Surprise me uses the print tricks: ' + sp);
   await pg.keyboard.press('Escape');
 
+  // --- the simple way: Your prints, then words, a look, and stamp it
+  await pg.evaluate(() => { BF.app.closeSheets(); localStorage.removeItem('bf.prints'); localStorage.removeItem('bf.boards'); localStorage.setItem('bf.make.likes', '[]'); BF.flow.showHome(); });
+  ok(await pg.locator('#home').isVisible() && await pg.locator('#hm-empty').isVisible(), 'Your prints starts empty, with New print');
+  await pg.click('#btn-new'); await pg.fill('#np-text', 'GOOD\nMOOD'); await pg.click('#np-next'); await pg.waitForTimeout(200);
+  ok(await pg.locator('#np-grid .lk').count() === 12 && await pg.evaluate(() => BF.flow.looks.every((l) => l.snap.st.text === 'GOOD\nMOOD')), 'Next deals twelve looks of your words');
+  await pg.locator('#np-grid .lk').nth(1).locator('[data-heart]').click();
+  ok(await pg.evaluate(() => BF.make.prints().filter((p) => p.hearted).length) === 1 && (await pg.locator('#np-grid .lk').nth(1).locator('[data-heart]').getAttribute('aria-pressed')) === 'true', '♡ on a look saves it to Your prints');
+  const first = await pg.evaluate(() => BF.flow.looks.map((l) => BF.make.key(l.snap)).join());
+  await pg.locator('#np-grid .lk').nth(3).click(); await pg.click('#np-back'); await pg.click('[data-keep=letters]');
+  const kept = await pg.evaluate(() => BF.make.st.style);
+  await pg.click('#np-next'); await pg.waitForTimeout(200);
+  ok(await pg.evaluate((k) => BF.flow.looks.length === 12 && BF.flow.looks.every((l) => l.snap.st.style === k), kept), `Keep Letters: Shuffle keeps the ${kept} letters`);
+  await pg.click('#np-prev12');
+  ok(await pg.evaluate(() => BF.flow.looks.map((l) => BF.make.key(l.snap)).join()) === first, 'Last 12 brings back the looks before');
+  await pg.click('[data-keep=letters]');
+  await pg.locator('#np-grid .lk').nth(0).click(); await pg.waitForTimeout(100);
+  ok(await pg.locator('#np-view svg').count() === 1 && /\./.test(await pg.textContent('#np-idea')) && /presses/.test(await pg.textContent('#np-info')), 'a look opens big, with what it is and how many presses');
+  await pg.click('#np-tune summary');
+  await pg.click('#ft-tricks [data-trick=carved]'); await pg.click('#ft-letters [data-style=slab]'); await pg.click('#ft-ink [data-ink=navy]');
+  const ft = await pg.evaluate(() => [BF.make.st.over, BF.make.st.style, BF.make.st.ink, document.querySelector('#ft-tricks [data-trick=carved]').getAttribute('aria-pressed')]);
+  ok(ft[0] === 2 && ft[1] === 'slab' && ft[2] === 'navy' && ft[3] === 'true', 'Fine-tune changes the trick, letters and ink: ' + JSON.stringify(ft));
+  pg.once('dialog', (d) => d.accept('Cards'));
+  await pg.selectOption('#np-board', '+'); await pg.waitForTimeout(100);
+  ok(await pg.evaluate(() => BF.make.boards().includes('Cards') && BF.make.findPrint(BF.make.current().snap).boards.includes('Cards')), 'a print goes on a new board');
+  await pg.click('#np-next'); await pg.waitForTimeout(600);
+  ok(await pg.locator('#build').isVisible(), 'Stamp this opens the steps');
+  await pg.click('#b-close'); await pg.waitForTimeout(200);
+  ok(await pg.locator('#home').isVisible() && await pg.evaluate(() => BF.make.prints().filter((p) => p.stamped).length) === 1, 'Done goes back to Your prints, with the print marked stamped');
+  await pg.click('[data-hm=hearts]'); const nh = await pg.locator('#hm-grid .lk').count();
+  await pg.click('[data-hm=boards]'); const nb = await pg.locator('#hm-grid .lk').count();
+  await pg.click('[data-hm=stamped]'); const ns = await pg.locator('#hm-grid .lk').count();
+  ok(nh === 2 && nb === 1 && ns === 1, `tabs: hearts ${nh}, boards ${nb}, stamped ${ns}`);
+  await pg.click('[data-hm=all]'); await pg.locator('#hm-grid .lk').first().click(); await pg.waitForTimeout(100);
+  ok(await pg.locator('#np-view svg').count() === 1 && await pg.locator('#np-remove').isVisible(), 'a print opens from Your prints');
+  const bk = await pg.evaluate(() => { const b = BF.make.backup(); localStorage.removeItem('bf.prints'); localStorage.setItem('bf.make.likes', '[]'); const n = BF.make.restoreBackup(JSON.parse(JSON.stringify(b))); return [b.prints.length, n, BF.make.prints().length]; });
+  ok(bk[0] === 2 && bk[1] === 2 && bk[2] === 2, 'a backup restores your prints: ' + bk);
+  const mig = await pg.evaluate(() => { const x = BF.make.prints()[0].snap; localStorage.removeItem('bf.prints'); localStorage.setItem('bf.make.likes', JSON.stringify([{ snap: x, svg: '' }])); return BF.make.prints().filter((p) => p.hearted).length; });
+  ok(mig === 1, 'likes from before become hearts');
+  await pg.click('#np-x'); await tool('#btn-board');
+  ok(!(await pg.locator('#home').isVisible()) && await pg.locator('#board').isVisible(), 'Board ▾ → The board leaves Your prints for the board');
   ok(errs.length === 0, 'no script errors: ' + errs.join(' | '));
 
   // --- phone
@@ -532,6 +575,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   await ph.addInitScript(() => { if (!localStorage.getItem('bf.opts')) localStorage.setItem('bf.opts', JSON.stringify({ method: 'block', mirror: true })); });
   const pp = await ph.newPage(); const perrs = []; pp.on('pageerror', (e) => perrs.push(e.message));
   await pp.goto(url); await pp.waitForTimeout(300);
+  await pp.evaluate(() => BF.flow.hideHome());
   await pp.evaluate(() => BF.app.load({ items: [] }));
   await pp.locator('.tp[data-piece="3"]').tap();
   ok((await pp.evaluate(() => BF.app.design.items.length)) === 1, 'phone: tapping a tray piece adds it');
@@ -540,9 +584,9 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   const overflow = await pp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   ok(!overflow, 'phone: no sideways scroll');
   await pp.evaluate(() => BF.app.load({ items: [] }));
-  await pp.locator('#btn-letters').tap(); await pp.locator('#style-tabs [data-style="curved"]').tap(); await pp.locator('#gallery [data-char="G"]').tap();
+  await tool('#btn-letters', pp); await pp.locator('#style-tabs [data-style="curved"]').tap(); await pp.locator('#gallery [data-char="G"]').tap();
   await pp.screenshot({ path: require('path').join(require('os').tmpdir(), 'bf-phone-G.png') });
-  await pp.locator('#btn-build').tap(); await pp.locator('#b-next').tap(); await pp.locator('#b-next').tap(); await pp.waitForTimeout(800);
+  await tool('#btn-build', pp); await pp.locator('#b-next').tap(); await pp.locator('#b-next').tap(); await pp.waitForTimeout(800);
   await pp.screenshot({ path: require('path').join(require('os').tmpdir(), 'bf-phone-build.png') });
   ok(perrs.length === 0, 'phone: no script errors ' + perrs.join('|'));
   console.log(`\n${pass} passed, ${fail} failed`);

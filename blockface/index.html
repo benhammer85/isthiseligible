@@ -16,14 +16,85 @@
 <header id="top">
   <h1>BlockFace <i>stamp studio</i></h1>
   <nav>
-    <button id="btn-make" class="primary">Make</button>
-    <button id="btn-letters">Library</button>
-    <button id="btn-sheet">Patterns</button>
-    <button id="btn-build">Build</button>
-    <button id="btn-preview">Print</button>
+    <button id="btn-home" aria-pressed="true">Your prints</button>
+    <button id="btn-new" class="primary">+ New print</button>
+    <button id="btn-tools" aria-expanded="false" aria-controls="tools">Board ▾</button>
     <button id="btn-menu" aria-label="Menu">Menu</button>
   </nav>
 </header>
+<div id="tools" role="menu" hidden>
+  <button id="btn-board" role="menuitem">The board <small>place pieces by hand</small></button>
+  <button id="btn-make" role="menuitem">Print maker <small>every option on one page</small></button>
+  <button id="btn-letters" role="menuitem">Library <small>letters, wavy, repeats, draw</small></button>
+  <button id="btn-sheet" role="menuitem">Patterns <small>a whole sheet with a border</small></button>
+  <button id="btn-build" role="menuitem">Stamp steps <small>for what is on the board</small></button>
+  <button id="btn-preview" role="menuitem">Proof <small>the printed result</small></button>
+</div>
+
+<!-- home: your prints -->
+<section id="home" aria-label="Your prints">
+  <div class="hm-in">
+    <h2 class="hm-title">Your prints</h2>
+    <div class="hm-tabs" role="tablist" aria-label="Show">
+      <button role="tab" data-hm="all" aria-selected="true">All</button>
+      <button role="tab" data-hm="hearts" aria-selected="false">♡ Hearts <span id="hm-hc"></span></button>
+      <button role="tab" data-hm="stamped" aria-selected="false">Stamped</button>
+      <button role="tab" data-hm="boards" aria-selected="false">Boards</button>
+    </div>
+    <div id="hm-boards" class="chips" hidden></div>
+    <button id="hm-new" class="newp"><b>+</b><span>New print<small>Type your words, pick a look, stamp it</small></span></button>
+    <div id="hm-grid" class="lk-grid"></div>
+    <p id="hm-empty" class="hm-empty" hidden></p>
+  </div>
+</section>
+
+<!-- new print: words, look, stamp -->
+<section id="np" hidden aria-label="New print">
+  <div class="np-top">
+    <button id="np-back" class="ic" aria-label="Back">←</button>
+    <h2 id="np-title">New print</h2>
+    <button id="np-x" class="ic" aria-label="Close">✕</button>
+  </div>
+  <ol class="np-steps" aria-label="Steps"><li data-s="words">Words</li><li data-s="look">Look</li><li data-s="stamp">Stamp</li></ol>
+  <div class="np-body">
+    <div data-np="words">
+      <textarea id="np-text" rows="3" aria-label="Your words" placeholder="Type your words" spellcheck="false"></textarea>
+      <p class="note">A new line in the box is a new line on the print.</p>
+      <h3>Or try</h3>
+      <div class="chips" id="np-ideas"></div>
+    </div>
+    <div data-np="look" hidden>
+      <div class="np-keep" role="group" aria-label="Keep when shuffling">Keep:
+        <button data-keep="letters" aria-pressed="false">Letters</button>
+        <button data-keep="inks" aria-pressed="false">Inks</button>
+        <button data-keep="border" aria-pressed="false">Border</button>
+      </div>
+      <div id="np-grid" class="lk-grid"></div>
+    </div>
+    <div data-np="pick" hidden>
+      <div id="np-view" class="np-view"></div>
+      <p id="np-idea" class="np-idea"></p>
+      <p id="np-info" class="note"></p>
+      <details id="np-tune" class="np-tune">
+        <summary>Fine-tune</summary>
+        <h3>Letters</h3><div id="ft-letters" class="sw-row"></div>
+        <h3>Ink</h3><div id="ft-ink" class="dot-row"></div>
+        <h3>Second ink</h3><div id="ft-ink2" class="dot-row"></div>
+        <h3>Tricks</h3><div id="ft-tricks" class="sw-row tricks"></div>
+        <h3>Layout</h3><div id="ft-layout" class="chips"></div>
+        <h3>Border</h3><div id="ft-border" class="chips"></div>
+        <button id="ft-all" class="linkish">All options…</button>
+      </details>
+      <div class="np-boards"><label>Add to a board <select id="np-board"></select></label></div>
+      <button id="np-remove" class="linkish danger" hidden>Remove from Your prints</button>
+    </div>
+  </div>
+  <div class="np-foot">
+    <button id="np-prev12" hidden disabled>← Last 12</button>
+    <button id="np-heart" hidden aria-pressed="false">♡ Heart</button>
+    <button id="np-next" class="primary">Next: pick a look →</button>
+  </div>
+</section>
 
 <main id="main">
   <aside id="tray" aria-label="Pieces">
@@ -140,7 +211,7 @@
 
 <div id="sheet-make" class="sheet" hidden>
   <div class="sheet-card wide">
-    <div class="sheet-head"><h2>Make a print</h2><button class="close" data-close>Close</button></div>
+    <div class="sheet-head"><h2>Print maker</h2><button class="close" data-close>Close</button></div>
     <div id="mk-grid">
       <div>
         <h3>1. Type it</h3>
@@ -218,6 +289,12 @@
     </div>
     <div id="saved"></div>
     <button id="btn-preview2" class="phone-only">Show the printed result</button>
+    <h3>Your prints</h3>
+    <div class="row wrap">
+      <button id="pr-backup" title="A file with your hearted and stamped prints and boards">Back up your prints</button>
+      <label class="filebtn">Restore a backup<input type="file" id="pr-restore" accept=".json,application/json"></label>
+    </div>
+    <p class="note">Your prints live in this browser. A backup file carries them to a new phone or computer.</p>
     <h3>Export at 1:1</h3>
     <div class="row wrap">
       <button id="ex-png">PNG</button>
@@ -339,6 +416,7 @@
 <script src="js/build.js"></script>
 <script src="js/sheet.js"></script>
 <script src="js/make.js"></script>
+<script src="js/flow.js"></script>
 <script>
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
