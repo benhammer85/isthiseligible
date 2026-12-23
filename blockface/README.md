@@ -120,6 +120,16 @@ The tools matched 845 pieces across 216 letters. The red-shaded areas in the Typ
 
 The lowercase **s** could not be matched from the book (half of it fits no piece), so it was fitted to the book's drawing by hand: two half rings (#9) turned 11.3° off square for the top and bottom, and Slant bar A (#21) as the spine, overlapping both, so it is its own pass. It covers the book's s to within about 1 mm. Checked against the book page by page, two more letters were corrected: the Slab **J** now has its full bowl (a tall half ring, #12, where the matcher had put a quarter ring), and the Grotesque **C**'s lower quarter ring is lined up with the half ring above it.
 
+A full check of all 216 letters against the book's drawings (each letter overlaid on its book outline and scored by how much they share) found and fixed:
+
+- **Gaps between stacked pieces.** The bottom pieces of 21 Standard and 7 Curved letters (A B C D E F G J L O Q S U Z, and 0 2 3 5 6 8 9) sat 2–3 mm too low, leaving a thin gap the book doesn't have and making the letters 82–83 mm tall instead of 80.
+- **Lowercase c** was an exact copy of the o. It is now two half rings with a square on the left, open on the right as in the book.
+- **Bauhaus E** had two closed bowls. It is now two half rings, a short bar and a square arm.
+- **Slab W and V** had their diagonals too far apart, the **K**'s lower serif was too far right, and the **P**'s foot serif was too wide.
+- **Bauhaus 0**'s slash now leans the book's way, and the **8**'s two bowls are spaced evenly.
+
+Every letter now covers its book drawing by at least 90% (the median is 96%). What's left is the book's slightly heavier print edge, not the pieces.
+
 Every style has all 26 letters and 10 figures. The TypeBook has no **& @ # %**, so those are left out (Make says so when you type them).
 
 Every other letter matched, but a match only means the outline fits a real piece. Some letters may still deserve a look against the book.

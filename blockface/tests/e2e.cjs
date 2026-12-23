@@ -538,7 +538,14 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   ok(ls.w === 30 && ls.h === 43 && ls.n === 3, `lowercase s: two half rings and a spine, 30 × 43 mm as in the TypeBook (${ls.w}×${ls.h}, ${ls.n} pieces)`);
   const cj = await pg.evaluate(() => { const g = (c, s) => BF.make.typeset(c, s, 1, {}); const J = g('J', 'slab'), C = g('C', 'grotesque'); return [Math.round(J.bounds.w), Math.round(J.bounds.h), J.all.some((p) => p.piece === 12), BF.overlaps(J.all).length, BF.overlaps(C.all).length]; });
   ok(cj[0] === 40 && cj[1] === 60 && cj[2] && cj[3] === 0 && cj[4] === 0, 'Slab J has its full bowl (a tall half ring), and the Grotesque C joins cleanly: ' + cj);
-  ok(ls.nested > ls.plainO, 'an n stamped in two passes gets a mask per pass, so the second pass covers the first one\'s hairlines');
+  const tall = await pg.evaluate(() => {
+    const H = { standard: 80, curved: 80, bauhaus: 50 }, T = Array.isArray(BF.TEMPLATES) ? BF.TEMPLATES : Object.values(BF.TEMPLATES).flat();
+    const off = T.filter((t) => H[t.style] && /^[A-Z0-9]$/.test(t.char) && !(t.style === 'bauhaus' && t.char === '8')).filter((t) => { const b = BF.designBounds(t.pieces.map((p) => Object.assign({}, p, { flip: !!p.flip }))); return Math.abs(b.h - H[t.style]) > 0.5; }).map((t) => t.style + ' ' + t.char);
+    const pc = (s, c) => JSON.stringify(T.find((t) => t.style === s && t.char === c).pieces);
+    return { off, cIsO: pc('lowercase', 'c') === pc('lowercase', 'o'), EisC: pc('bauhaus', 'E').includes('"piece":13') };
+  });
+  ok(!tall.off.length && !tall.cIsO && !tall.EisC, `letters match the TypeBook: no stacked gaps (${tall.off.join(', ') || 'none'}), the c is open, the Bauhaus E has no closed bowls`);
+  ok(ls.nested > ls.plainO,'an n stamped in two passes gets a mask per pass, so the second pass covers the first one\'s hairlines');
   // --- the simple way: Your prints, then words, a look, and stamp it
   await pg.evaluate(() => { BF.app.closeSheets(); localStorage.removeItem('bf.prints'); localStorage.removeItem('bf.boards'); localStorage.setItem('bf.make.likes', '[]'); BF.flow.showHome(); });
   ok(await pg.locator('#home').isVisible() && await pg.locator('#hm-empty').isVisible(), 'Your prints starts empty, with New print');
