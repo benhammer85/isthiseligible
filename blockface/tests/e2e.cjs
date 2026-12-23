@@ -492,6 +492,26 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   ok(pt.over === 6 && pt.overInk === 'vermilion' && pt.dblH, 'overprint stamps every letter again in the second ink; doubled shifts sideways');
   ok(pt.cur === 'navy,vermilion' && pt.curU === 2, 'curves in the second ink splits a U into its straights and its curve');
   ok(pt.popO === 'OO' && pt.popH === 50, `vowels stand out, Grotesque O's from Bauhaus (${pt.popO}, ${pt.popH} mm)`);
+  // --- carved, one accent, random turns
+  const nt = await pg.evaluate(() => {
+    const f = (o, t = 'SUNDAY') => BF.make.typeset(t, 'grotesque', 1, Object.assign({ ink: 'navy', ink2: 'vermilion' }, o));
+    const cv = f({ over: 2 }), ac = f({ lines: 'accent', seed: 3 }), ac2 = f({ lines: 'accent', seed: 3 }), tr = f({ turns: 2, seed: 5 });
+    const red = ac.all.filter((p) => p.ink === 'vermilion');
+    const ov = cv.stamps.filter((x) => x.kind === 'over'), l0 = BF.designBounds(cv.stamps[0].pieces), o0 = BF.designBounds(ov[0].pieces);
+    const rings = tr.stamps.filter((x) => x.kind === 'turn').map((x) => x.pieces[0]);
+    return { cv: ov.length, dx: Math.round(o0.x - l0.x), dy: Math.round(o0.y - l0.y), red: red.length, curved: red.length && [2, 3, 9, 10, 11, 12, 13, 19, 20, 24].includes(red[0].piece),
+      same: JSON.stringify(ac.all.map((p) => p.ink)) === JSON.stringify(ac2.all.map((p) => p.ink)), accentFlag: ac.stamps.filter((x) => x.accent).length,
+      rings: rings.length, rots: new Set(rings.map((p) => p.rot)).size, ringInks: new Set(rings.map((p) => p.ink)).size, ringOv: BF.overlaps(rings).length,
+      below: Math.min(...rings.map((p) => BF.designBounds([p]).y)) > BF.designBounds(tr.stamps.filter((x) => x.kind === 'letter').flatMap((x) => x.pieces)).y };
+  });
+  ok(nt.cv === 6 && nt.dx === 2 && nt.dy === 2, `carved stamps each letter again 2 mm down and right (${nt.cv}, ${nt.dx}, ${nt.dy})`);
+  ok(nt.red === 1 && nt.curved && nt.same && nt.accentFlag === 1, 'one accent puts a single curved piece in the second ink, the same each time for a seed');
+  ok(nt.rings >= 6 && nt.rings % 2 === 0 && nt.rots >= 3 && nt.ringInks === 2 && nt.ringOv === 0 && nt.below, `random turns: two rows of quarter rings, turned every way, in both inks, without overlaps (${nt.rings}, ${nt.rots})`);
+  await pg.evaluate(() => BF.make.open());
+  const tk = await pg.evaluate(() => { const r = BF.make.tell('carved, one accent, random turns'); const s = BF.make.st; const out = [r, s.over, s.lines, s.turns, document.getElementById('mk-over').value, document.getElementById('mk-turns').value, /carved/.test(document.getElementById('mk-info').textContent)]; BF.make.tell('not carved, no accent, no random turns'); out.push(s.over, s.lines, s.turns); BF.make.tell('take turns'); out.push(s.turns, s.lines); return out; });
+  ok(tk[1] === 2 && tk[2] === 'accent' && tk[3] === 1 && tk[4] === '2' && tk[5] === '1' && tk[6] && tk[7] === 0 && tk[8] === 'one' && tk[9] === 0 && tk[10] === 0 && tk[11] === 'alt', 'Tell it: carved, one accent, random turns, and off again: ' + JSON.stringify(tk));
+  const sp2 = await pg.evaluate(() => { const seen = new Set(); for (let i = 0; i < 80; i++) { BF.make.surprise(); const s = BF.make.st; if (s.over === 2) seen.add('carved'); if (s.lines === 'accent') seen.add('accent'); if (s.turns) seen.add('turns'); } return [...seen].sort().join(); });
+  ok(sp2 === 'accent,carved,turns', 'Surprise me can carve, accent and turn: ' + sp2);
   await pg.evaluate(() => BF.make.open());
   ok(await pg.locator('#mk-ideas [data-word]').count() === 7 && await pg.locator('#mk-tries [data-say]').count() === 7, 'Make offers words to try and things to say');
   await pg.locator('#mk-ideas [data-word]').first().click(); await pg.waitForTimeout(100);

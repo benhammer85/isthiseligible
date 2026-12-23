@@ -27,11 +27,13 @@ Press **Make** in the header. Type your words (Enter starts a new line), then pi
 
 **Print tricks** (Colour section), new ways to print the TypeBook's letters without changing them. Surprise me picks one about every other time and says what it chose:
 - **Colours → Curves in the second ink**: every curved piece in the second ink, every straight one in the first.
-- **Overprint**: the words stamped again in the second ink, 5 mm down and right (*Close*, like a risograph), or 10 mm sideways (*Doubled*, like a print that is slightly off).
+- **Overprint**: *Carved* stamps every letter again 2 mm down and right in the second ink, so the letters seem cut into the paper with a shadow (best with a dark second ink). Or the words stamped again in the second ink, 5 mm down and right (*Close*, like a risograph), or 10 mm sideways (*Doubled*, like a print that is slightly off).
+- **One accent** (under *Colours*): everything in the first ink except one curved piece somewhere in the words, in the second ink. Remix or a new seed moves it.
+- **Random turns**: a row or two of quarter rings under the words, each turned a random quarter and in either ink, like a Truchet tile. One stamp, pressed over and over, never the same pattern twice.
 - **Big first letter** (Grotesque, Bauhaus, Lowercase): the first letter from the taller Curved style, in the second ink, on the same baseline, like a drop cap.
 - **Vowels stand out**: vowels in the second ink; in Grotesque the O's swap for Bauhaus's taller ones.
 
-**Ideas.** Under the words, a row of words and sayings to try: tap one to use it (↻ for more). Above the preview, **Tell it** takes plain words and changes the print to match, several at once: *say "good mood"* (or words in quotes) sets the text; a style name (*grotesque*, *slab* …), *tall* or *wide letters*, *bigger*; *tilted* or *one letter* for the layout; *overprint*, *doubled*, *big first letter*, *vowels stand out*, *curves*, *two-tone*, *one ink*, *echo*, *waves*; colours (*navy and coral*: the first is the ink, the second the second ink; *red border* for the border); *swap inks*, *new colours*; *wavy border*, *new border*, *no border*; *surprise me*, *remix*, *undo*. *No* or *without* in front turns a thing off. Tappable examples sit under the box.
+**Ideas.** Under the words, a row of words and sayings to try: tap one to use it (↻ for more). Above the preview, **Tell it** takes plain words and changes the print to match, several at once: *say "good mood"* (or words in quotes) sets the text; a style name (*grotesque*, *slab* …), *tall* or *wide letters*, *bigger*; *tilted* or *one letter* for the layout; *overprint*, *doubled*, *carved* (or *shadow*), *one accent*, *random turns*, *big first letter*, *vowels stand out*, *curves*, *two-tone*, *one ink*, *echo*, *waves*; colours (*navy and coral*: the first is the ink, the second the second ink; *red border* for the border); *swap inks*, *new colours*; *wavy border*, *new border*, *no border*; *surprise me*, *remix*, *undo*. *No* or *without* in front turns a thing off. Tappable examples sit under the box.
 
 The preview reads the right way round, and it shows the print size, the smallest paper it fits, and any characters the style lacks. **Show me the steps** puts the print on the board in stamping order: each letter first ("the H"), then the border ("border stamp 3 of 12", "corner 1 of 4", "ruled line, bar 5 of 22"). It then opens Build. A letter or motif that needs more than three passes is split into rounds ("the W, round 2"). Undo brings back what was on the board before. **Construction sheet** draws it on dot-grid paper three ways (the pieces as outlines, half stamped, the print) with every part drawn on its 10 mm cells underneath, as a 200 dpi PNG.
 
@@ -142,7 +144,7 @@ It checks:
 - the 216-letter gallery and spelling a word
 - filling a painted shape (exactly, in one stamp)
 - the build guide, its plan view and named inks
-- Make a print: waves, echo, two-tone, composition, print tricks (curves, overprint, big first letter, vowels), word ideas and Tell it, Surprise me, Back and likes; pattern sheet Surprise me and Back
+- Make a print: waves, echo, two-tone, composition, print tricks (curves, overprint, carved, one accent, random turns, big first letter, vowels), word ideas and Tell it, Surprise me, Back and likes; pattern sheet Surprise me and Back
 - the phone layout and touch controls
 
 ## Files
