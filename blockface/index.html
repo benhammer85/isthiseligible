@@ -145,6 +145,7 @@
       <div>
         <h3>1. Type it</h3>
         <textarea id="mk-text" rows="3" aria-label="Your words" placeholder="Type your words. Press Enter for a new line." spellcheck="false"></textarea>
+        <div class="chips" id="mk-ideas" aria-label="Words to try"></div>
         <div class="row wrap">
           <label>Letters <select id="mk-style"></select></label>
           <label>Size <select id="mk-scale"><option value="1">TypeBook size</option><option value="2">Poster, 2×</option><option value="3">Poster, 3×</option></select></label>
@@ -157,7 +158,10 @@
         <div class="row wrap">
           <label>Ink <select id="mk-ink"></select></label>
           <label id="mk-ink2-l">Second ink <select id="mk-ink2"></select></label>
-          <label id="mk-lines-l">Colours <select id="mk-lines"><option value="one">All in the first ink</option><option value="alt">Lines take turns</option><option value="last">Last line in the second ink</option><option value="two">Two-tone letters</option></select></label>
+          <label id="mk-lines-l">Colours <select id="mk-lines"><option value="one">All in the first ink</option><option value="alt">Lines take turns</option><option value="last">Last line in the second ink</option><option value="two">Two-tone letters</option><option value="curves">Curves in the second ink</option></select></label>
+          <label id="mk-over-l" title="The words stamped again in the second ink, a little off, like a risograph">Overprint <select id="mk-over"><option value="0">None</option><option value="5">Close, 5 mm off</option><option value="10">Doubled, 10 mm off</option></select></label>
+          <label class="switch" id="mk-cap-l" title="The first letter from the taller Curved style, like a drop cap"><input type="checkbox" id="mk-cap"> Big first letter</label>
+          <label class="switch" id="mk-pop-l" title="Vowels in the second ink"><input type="checkbox" id="mk-pop"> Vowels stand out</label>
           <label class="switch" id="mk-echo-l"><input type="checkbox" id="mk-echo"> Echo the last line</label>
           <label id="mk-waves-l">Waves <select id="mk-waves"><option value="0">None</option><option value="1">One row under</option><option value="2">Two rows under</option></select></label>
           <label class="switch"><input type="checkbox" id="mk-joins"> Show where pieces meet</label>
@@ -185,6 +189,8 @@
           <button id="mk-fwd" aria-label="Forward" disabled>→</button>
           <button id="mk-like" aria-pressed="false">♡ Like</button>
         </div>
+        <form id="mk-say-f" class="row" autocomplete="off"><input id="mk-say" enterkeyhint="go" aria-label="Tell it what to change" placeholder="Tell it: overprint, navy and coral, wavy border …" spellcheck="false"><button type="submit">Go</button></form>
+        <div class="chips" id="mk-tries" aria-label="Things to say"></div>
         <svg id="mk-view" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>
         <p id="mk-info" class="note"></p>
         <button id="mk-go" class="primary big">Show me the steps</button>

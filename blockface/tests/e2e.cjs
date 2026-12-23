@@ -476,6 +476,35 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   await pg.selectOption('#lt-tall', '0');
   await pg.keyboard.press('Escape');
 
+  // --- print tricks: curves in the second ink, overprint, big first letter, vowels stand out
+  const pt = await pg.evaluate(() => {
+    const f = (o, t = 'SUNDAY', s = 'grotesque') => BF.make.typeset(t, s, 1, Object.assign({ ink: 'navy', ink2: 'vermilion' }, o));
+    const inks = (r) => [...new Set(r.all.map((p) => p.ink))].sort().join();
+    const plain = f({}), cap = f({ cap: true }), over = f({ over: 5 }), dbl = f({ over: 10 }), cur = f({ lines: 'curves' }), pop = f({ pop: true }, 'GOOD');
+    const S = cap.stamps[0], base = (r) => Math.round(Math.max(...r.stamps.filter((x) => x.kind === 'letter').map((x) => { const d = BF.designBounds(x.pieces); return d.y + d.h; })));
+    return { capH: Math.round(BF.designBounds(S.pieces).h), capInk: S.pieces[0].ink, onLine: new Set(cap.stamps.map((x) => { const d = BF.designBounds(x.pieces); return Math.round(d.y + d.h); })).size === 1,
+      over: over.stamps.filter((x) => x.kind === 'over').length, overInk: inks({ all: over.stamps.filter((x) => x.kind === 'over').flatMap((x) => x.pieces) }), dblH: Math.round(dbl.bounds.h) === Math.round(plain.bounds.h),
+      cur: inks(cur), curU: [...new Set(cur.stamps[1].pieces.map((p) => p.ink))].length, popO: pop.stamps.filter((x) => x.pieces[0].ink === 'vermilion').map((x) => x.ch).join(''),
+      popH: Math.round(BF.designBounds(pop.stamps[1].pieces).h), slabCap: inks(f({ cap: true }, 'SUNDAY', 'slab')), plainBase: base(plain) };
+  });
+  ok(pt.capH === 80 && pt.capInk === 'vermilion' && pt.onLine, `big first letter: an 80 mm Curved S in the second ink on the Grotesque baseline (${pt.capH})`);
+  ok(pt.slabCap === 'navy', 'no big first letter for a style as tall as Curved');
+  ok(pt.over === 6 && pt.overInk === 'vermilion' && pt.dblH, 'overprint stamps every letter again in the second ink; doubled shifts sideways');
+  ok(pt.cur === 'navy,vermilion' && pt.curU === 2, 'curves in the second ink splits a U into its straights and its curve');
+  ok(pt.popO === 'OO' && pt.popH === 50, `vowels stand out, Grotesque O's from Bauhaus (${pt.popO}, ${pt.popH} mm)`);
+  await pg.evaluate(() => BF.make.open());
+  ok(await pg.locator('#mk-ideas [data-word]').count() === 7 && await pg.locator('#mk-tries [data-say]').count() === 7, 'Make offers words to try and things to say');
+  await pg.locator('#mk-ideas [data-word]').first().click(); await pg.waitForTimeout(100);
+  ok((await pg.inputValue('#mk-text')) === (await pg.locator('#mk-ideas [data-word]').first().getAttribute('data-word')), 'tapping a word idea puts it in the text');
+  await pg.fill('#mk-say', 'say "good mood", grotesque, big first letter, overprint, navy and coral, no border'); await pg.press('#mk-say', 'Enter'); await pg.waitForTimeout(200);
+  const said = await pg.evaluate(() => { const s = BF.make.st; return { t: s.text, s: s.style, cap: s.cap, over: s.over, ink: s.ink, ink2: s.ink2, nb: s.noBorder, ov: BF.make.word.stamps.some((x) => x.kind === 'over'), box: document.getElementById('mk-cap').checked }; });
+  ok(said.t === 'good mood' && said.s === 'grotesque' && said.cap && said.box && said.over === 5 && said.ink === 'navy' && said.ink2 === 'coral' && said.nb && said.ov, 'typing what to change sets words, letters, tricks, inks and border: ' + JSON.stringify(said));
+  const tw = await pg.evaluate(() => [BF.make.tell('blah'), BF.make.tell('wavy border'), BF.make.st.noBorder, (BF.make.tell('surprise me') || '').startsWith('Idea: '), BF.make.tell('no overprint, one ink'), BF.make.st.over]);
+  ok(tw[0] === null && tw[1] === 'wavy border' && tw[2] === false && tw[3] && tw[5] === 0, 'it says when it does not understand; wavy border, surprise me and "no" work: ' + JSON.stringify(tw));
+  const sp = await pg.evaluate(() => { const seen = new Set(); for (let i = 0; i < 40; i++) { BF.make.surprise(); const s = BF.make.st; if (s.over) seen.add('over'); if (s.cap) seen.add('cap'); if (s.pop) seen.add('pop'); if (s.lines === 'curves') seen.add('curves'); } return [...seen].sort().join(); });
+  ok(sp.split(',').length >= 3, 'Surprise me uses the print tricks: ' + sp);
+  await pg.keyboard.press('Escape');
+
   ok(errs.length === 0, 'no script errors: ' + errs.join(' | '));
 
   // --- phone

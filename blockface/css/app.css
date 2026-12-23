@@ -243,6 +243,12 @@ h3{font-size:16px;margin:18px 0 8px}
 #mk-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start}
 #mk-grid h3{margin:10px 0 8px;font-stretch:112%}
 #mk-text{width:100%;min-height:96px;resize:vertical;border:1px solid var(--line);border-radius:6px;background:var(--paper);padding:10px 12px;font:700 24px/1.2 "Archivo",sans-serif;font-stretch:110%;color:var(--ink);text-transform:none}
+#mk-grid select{max-width:calc(100vw - 110px)}
+#mk-say-f{gap:8px;margin:8px 0 4px}
+#mk-say{flex:1;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--paper);padding:6px 12px;font:inherit;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.chips button{min-height:36px;padding:4px 12px;border-radius:999px;font-size:14px;white-space:nowrap}
+.chips .more{border-style:dashed}
 #mk-borders{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
 .mk-b{padding:6px;height:auto;min-height:0}
 .mk-b svg{width:100%;height:auto;max-height:130px;display:block}
