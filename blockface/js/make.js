@@ -193,6 +193,7 @@
       rings.forEach((p, i) => stamps.push({ pieces: [p], label: `quarter ring ${i + 1} of ${rings.length}, turned ${p.rot}°`, kind: 'turn', rounds: 1 }));
       all = stamps.flatMap((s) => s.pieces);
     }
+    stamps.forEach((s, i) => s.pieces.forEach((p) => { p.press = i; })); // each stamping is one press of the block
     return { stamps, all, missing, bounds: all.length ? BF.designBounds(all) : null };
   }
 
@@ -239,6 +240,7 @@
     const order = made.filter((m) => !m.small).concat(made.filter((m) => m.small));
     const stamps = order.map((m) => ({ pieces: m.list, label: `the ${m.ch}${m.angle ? `, turned ${m.angle > 0 ? m.angle + '°' : -m.angle + '° the other way'}` : ''}`, kind: 'letter', ch: m.ch, rounds: m.rounds }));
     const all = stamps.flatMap((s) => s.pieces);
+    stamps.forEach((s, i) => s.pieces.forEach((p) => { p.press = i; })); // each stamping is one press of the block
     return { stamps, all, missing, bounds: all.length ? BF.designBounds(all) : null };
   }
 

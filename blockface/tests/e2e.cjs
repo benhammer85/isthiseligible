@@ -528,6 +528,17 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   ok(sp.split(',').length >= 3, 'Surprise me uses the print tricks: ' + sp);
   await pg.keyboard.press('Escape');
 
+  // --- the lowercase s is whole, and hairlines show only inside one press
+  const ls = await pg.evaluate(() => {
+    const t = BF.make.typeset('s', 'lowercase', 1, { ink: 'green' }), b = t.bounds;
+    const tpl = BF.STYLES && BF.app.tplItems ? null : null;
+    const one = (txt) => { const r = BF.make.typeset(txt, 'lowercase', 1, { ink: 'green' }); const L = { W: 200, H: 100, stamps: r.stamps.map((s) => ({ pieces: s.pieces, kind: 'design' })) }; const svg = BF.sheet.sheetSVG(L, 'view', true, { joins: true }); return (svg.match(/<mask /g) || []).length; };
+    return { w: Math.round(b.w), h: Math.round(b.h), n: t.all.length, nested: one('n'), plainO: one('o') };
+  });
+  ok(ls.w === 30 && ls.h === 43 && ls.n === 3, `lowercase s: two half rings and a spine, 30 × 43 mm as in the TypeBook (${ls.w}×${ls.h}, ${ls.n} pieces)`);
+  const cj = await pg.evaluate(() => { const g = (c, s) => BF.make.typeset(c, s, 1, {}); const J = g('J', 'slab'), C = g('C', 'grotesque'); return [Math.round(J.bounds.w), Math.round(J.bounds.h), J.all.some((p) => p.piece === 12), BF.overlaps(J.all).length, BF.overlaps(C.all).length]; });
+  ok(cj[0] === 40 && cj[1] === 60 && cj[2] && cj[3] === 0 && cj[4] === 0, 'Slab J has its full bowl (a tall half ring), and the Grotesque C joins cleanly: ' + cj);
+  ok(ls.nested > ls.plainO, 'an n stamped in two passes gets a mask per pass, so the second pass covers the first one\'s hairlines');
   // --- the simple way: Your prints, then words, a look, and stamp it
   await pg.evaluate(() => { BF.app.closeSheets(); localStorage.removeItem('bf.prints'); localStorage.removeItem('bf.boards'); localStorage.setItem('bf.make.likes', '[]'); BF.flow.showHome(); });
   ok(await pg.locator('#home').isVisible() && await pg.locator('#hm-empty').isVisible(), 'Your prints starts empty, with New print');
@@ -546,6 +557,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   await pg.locator('#np-grid .lk').nth(0).click(); await pg.waitForTimeout(100);
   ok(await pg.locator('#np-view svg').count() === 1 && /\./.test(await pg.textContent('#np-idea')) && /presses/.test(await pg.textContent('#np-info')), 'a look opens big, with what it is and how many presses');
   await pg.click('#np-tune summary');
+  await pg.click('#ft-tricks [data-trick=none]');
   await pg.click('#ft-tricks [data-trick=carved]'); await pg.click('#ft-letters [data-style=slab]'); await pg.click('#ft-ink [data-ink=navy]');
   const ft = await pg.evaluate(() => [BF.make.st.over, BF.make.st.style, BF.make.st.ink, document.querySelector('#ft-tricks [data-trick=carved]').getAttribute('aria-pressed')]);
   ok(ft[0] === 2 && ft[1] === 'slab' && ft[2] === 'navy' && ft[3] === 'true', 'Fine-tune changes the trick, letters and ink: ' + JSON.stringify(ft));

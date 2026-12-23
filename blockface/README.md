@@ -68,6 +68,7 @@ The preview reads the right way round, and it shows the print size, the smallest
 
 - **One of each.** Each of the 24 pieces is a different shape, so a piece that is on the board turns grey in the tray. Turn on **Unlimited** for sketching. With **Passes** on, adding a piece that is already in use puts the copy in the next pass, because you can lift and reuse it.
 - **Overlaps.** Overlapping pieces, or the same piece used twice, are outlined and named in a warning. If the overlapping pieces are in different passes, the warning turns into a note that the design is fine to stamp. **Auto passes** splits a design into as few passes as possible.
+- **Hairlines.** With *Show where pieces meet* on, the preview leaves a hairline of paper where two pieces of the same press touch, as the real block prints. Where a later pass or press overlaps, it prints over those hairlines, so overlapping pieces show no lines.
 - **Printed result.** This is a proof of the print, with a faint rubber-stamp ink texture on screen (exports stay crisp). *Black ink* prints everything in black; *Print inks* prints each piece in its ink: the ink Make gave it, or else its pass's ink (vermilion, blue, marigold) with overprinting where passes cross. The line under it gives the size and piece count, like the pencil note on a proof. It is mirrored by default, because a stamp prints the mirror image of its plate. You can show one pass at a time.
 - **Library** (Board ▾) has four tabs:
   - **Letters:** all six TypeBook styles (Standard, Grotesque, Slab, Curved, Bauhaus, Lowercase), switched with the style tabs. **Size → Poster 2× or 3×** builds the letter two or three times as big: the letter is scaled, laid on the 10 mm grid, and each stroke filled with the longest straight bars that fit (#8, #1, #18, #15). Expect a blocky, poster-style letter that needs many stampings.
@@ -117,7 +118,9 @@ The preview reads the right way round, and it shows the print size, the smallest
 
 The tools matched 845 pieces across 216 letters. The red-shaded areas in the TypeBook are where two pieces overlap, so some outlines are two pieces drawn as one. `tools/rematch.py` re-matches those as overlapping pairs, and `tools/wfix.py` builds the lower half of the Standard and Curved **W** from two V pieces (#6) 20 mm apart, stamped in two passes. The Slab **K**'s top-right serif is the square (#15) overlapping the arm.
 
-One part is still unmatched: half of the lowercase **s**. It shows as a dashed outline when you place it, and under *Letters that need checking*.
+The lowercase **s** could not be matched from the book (half of it fits no piece), so it was fitted to the book's drawing by hand: two half rings (#9) turned 11.3° off square for the top and bottom, and Slant bar A (#21) as the spine, overlapping both, so it is its own pass. It covers the book's s to within about 1 mm. Checked against the book page by page, two more letters were corrected: the Slab **J** now has its full bowl (a tall half ring, #12, where the matcher had put a quarter ring), and the Grotesque **C**'s lower quarter ring is lined up with the half ring above it.
+
+Every style has all 26 letters and 10 figures. The TypeBook has no **& @ # %**, so those are left out (Make says so when you type them).
 
 Every other letter matched, but a match only means the outline fits a real piece. Some letters may still deserve a look against the book.
 

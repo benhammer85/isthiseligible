@@ -224,7 +224,21 @@
     for (const [c, list] of byCol) {
       k++;
       if (fx.joins) {
-        defs += `<mask id="${id}m${k}" maskUnits="userSpaceOnUse" x="-5000" y="-5000" width="10000" height="10000"><g fill="#fff">${list.map((p) => `<path d="${d(p)}"/>`).join('')}</g><g fill="none" stroke="#000" stroke-width=".7">${list.map((p) => `<path d="${d(p)}"/>`).join('')}</g></mask>`;
+        // a hairline shows only where pieces of one press meet: a later press (or pass) that
+        // overlaps prints over it, as ink over ink does. Presses that overlap no other share a mask.
+        const by = new Map();
+        for (const p of list) { const key = `${fx.layerOf ? fx.layerOf(p) : 0}:${p.group || 0}:${p.pass || 1}`; if (!by.has(key)) by.set(key, []); by.get(key).push(p); }
+        const ls = [...by.values()].map((l) => ({ l, b: BF.designBounds(l) }));
+        const hit = (a, c) => Math.min(a.x + a.w, c.x + c.w) - Math.max(a.x, c.x) > 0.5 && Math.min(a.y + a.h, c.y + c.h) - Math.max(a.y, c.y) > 0.5;
+        const sep = ls.filter((a) => ls.some((c) => c !== a && hit(a.b, c.b)));
+        const base = ls.filter((a) => !sep.includes(a)).flatMap((a) => a.l);
+        const layers = (base.length ? [base] : []).concat(sep.map((a) => a.l));
+        const one = (l, mid) => `<mask id="${mid}" maskUnits="userSpaceOnUse" x="-5000" y="-5000" width="10000" height="10000"><g fill="#fff">${l.map((p) => `<path d="${d(p)}"/>`).join('')}</g><g fill="none" stroke="#000" stroke-width=".7">${l.map((p) => `<path d="${d(p)}"/>`).join('')}</g></mask>`;
+        if (layers.length < 2) defs += one(list, `${id}m${k}`);
+        else {
+          layers.forEach((l, j) => { defs += one(l, `${id}m${k}_${j}`); });
+          defs += `<mask id="${id}m${k}" maskUnits="userSpaceOnUse" x="-5000" y="-5000" width="10000" height="10000">${layers.map((_, j) => `<rect x="-5000" y="-5000" width="10000" height="10000" fill="#fff" mask="url(#${id}m${k}_${j})"/>`).join('')}</mask>`;
+        }
         out += `<g fill="${c}" mask="url(#${id}m${k})" style="mix-blend-mode:multiply">${list.map((p) => `<path d="${d(p)}"/>`).join('')}</g>`;
       } else {
         out += `<g fill="${c}" style="mix-blend-mode:multiply"${mode === 'view' ? ` stroke="${c}" stroke-width=".25"` : ''}>${list.map((p) => `<path d="${d(p)}"/>`).join('')}</g>`;
@@ -254,7 +268,10 @@
     } else {
       const all = [];
       for (const s of L.stamps) for (const p of s.pieces) all.push(p);
-      body = inkBody(all, T, mode, fx || {});
+      // which press each piece belongs to, so hairlines show only inside one press
+      const press = new Map();
+      L.stamps.forEach((s, i) => s.pieces.forEach((p) => press.set(p, s.kind === 'design' && p.press != null ? 'd' + p.press : i)));
+      body = inkBody(all, T, mode, Object.assign({}, fx || {}, { layerOf: (p) => press.get(p) }));
       if (mode === 'view') body = `<g opacity=".93">${body}</g>`;
       if (mode === 'view' && $('pb-nums').checked) {
         let k = 0;
