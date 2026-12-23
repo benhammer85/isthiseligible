@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<!-- Blocks every network request from this page (no fonts, scripts, analytics, or form posts). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>Am I eligible? | Harvard CommuterChoice Bike Benefit</title>
+
+<script>
+/* =====================================================================
+   EDIT HERE. EVERYTHING STAFF MAY NEED TO CHANGE IS IN THIS BLOCK.
+   ---------------------------------------------------------------------
+   How to edit safely:
+   - Change only the text between the quotation marks " ".
+   - Keep every quotation mark, comma, and bracket where it is.
+   - To use a quotation mark inside the text, use a curly one (“ ”) or
+     an apostrophe ( ' ) instead of a straight one ( " ).
+   - Words in {curly braces} are filled in automatically. You can move
+     them around or remove them:
+       {year}         the benefit year, e.g. 2026
+       {deadline}     the submission deadline, e.g. January 31, 2027
+       {ccEmail}      the CommuterChoice email address
+       {hgsuEmail}    the HGSU email address
+   - After saving, open the file in a browser and click through it once.
+   ===================================================================== */
+const CONFIG = {
+
+  /* ---- EACH JANUARY: change the benefit year. ---------------------- */
+  // The deadline is worked out automatically as January 31 of the
+  // following year. To set a different deadline, type it in
+  // deadlineOverride, e.g. "February 15, 2027". Leave it as "" otherwise.
+  benefitYear: 2026,
+  deadlineOverride: "",
+
+  /* ---- Contacts and links ------------------------------------------ */
+  commuterChoiceEmail: "commuterchoice@harvard.edu",
+  hgsuEmail: "TODO-add-HGSU-email",          // <-- CONFIRM BEFORE PUBLISHING
+  benefitPageUrl: "https://transportation.harvard.edu/sustainable-transportation/bike-walk/bike-commuter-benefit",
+  benefitPageLinkText: "Read the full bike benefit details",
+
+  /* ---- Page header and footer -------------------------------------- */
+  header: {
+    kicker: "Harvard CommuterChoice · Bike Benefit",
+    title: "Am I eligible?",
+    intro: "For graduate student workers. Answer up to three quick questions. Nothing you type here is sent anywhere. It only goes into an email that you choose to send.",
+  },
+  footer: "Questions? Email CommuterChoice at {ccEmail}.",
+
+  /* ---- Buttons used on many screens -------------------------------- */
+  buttons: {
+    back: "Back",
+    startOver: "Start over",
+    continue: "Continue",
+    copy: "Copy",
+    copied: "Copied",
+    copyFailed: "Select the text and copy it",
+  },
+  progress: "Question {n} of 3",
+
+  /* ---- Screen 1 ----------------------------------------------------- */
+  role: {
+    question: "Which best describes you?",
+    hint: "Eligibility depends on your job, not on being a graduate student.",
+    options: {
+      current:   "I'm a graduate student worker paid directly by Harvard (HGSU member) right now",
+      ended:     "I was a graduate student worker earlier this year, but my role has ended",
+      fellowship:"I'm on a fellowship or stipend only, not paid as a worker",
+      unsure:    "I'm not sure",
+    },
+  },
+
+  /* ---- Screen 2 ----------------------------------------------------- */
+  transit: {
+    question: "During {year}, did you have a Harvard transit benefit or an annual Harvard parking permit?",
+    hint: "",
+    options: {
+      yes:    "Yes",
+      no:     "No",
+      unsure: "Not sure",
+    },
+  },
+
+  /* ---- Note shown after "Yes" on Screen 2 -------------------------- */
+  transitNote: {
+    title: "Those months don't count",
+    body: [
+      "Any month in {year} when you had a Harvard transit benefit or an annual Harvard parking permit does not count toward the bike benefit.",
+      "Months without either one can still count.",
+    ],
+  },
+
+  /* ---- Screen 3 ----------------------------------------------------- */
+  jawnt: {
+    question: "Can you log in to Jawnt and see Bike Benefit under My Passes?",
+    hint: "If Jawnt says “Your benefit eligibility status is Inactive” and tells you to contact HR, please email CommuterChoice instead. HR can't fix this one.",
+    options: {
+      yes:      "Yes, I see Bike Benefit",
+      no:       "No, I don't see it",
+      inactive: "It says my status is Inactive",
+      unsure:   "I'm not sure",
+    },
+  },
+
+  /* ---- Results ------------------------------------------------------ */
+  resultEligible: {
+    title: "You're set",
+    body: [
+      "Submit your receipts in Jawnt under My Passes, then Bike Benefit, by {deadline}.",
+      "Use My Passes, then Bike Benefit, not a general reimbursement section.",
+      "This covers bike expenses from {year}.",
+    ],
+    linkIntro: "Check the receipt requirements before you submit:",
+  },
+
+  resultFellowship: {
+    title: "You're not eligible for the bike benefit",
+    body: [
+      "The bike benefit is for graduate student workers in an eligible position that Harvard pays directly and that HGSU covers.",
+      "A fellowship or stipend on its own is not that kind of job, so it doesn't qualify.",
+      "If you also have a paid Harvard job covered by HGSU, go back and choose the first answer.",
+    ],
+  },
+
+  resultUnsure: {
+    title: "Ask HGSU to confirm your position",
+    body: [
+      "Only HGSU can tell you whether your position is covered. CommuterChoice can't decide this for you.",
+    ],
+    hgsuLabel: "HGSU email",
+    hrNote: "If your job classification looks wrong, you can also check with your local HR office.",
+    secondaryLink: "Already confirmed and still stuck? Email CommuterChoice",
+  },
+
+  /* ---- Screen 4: the email form ------------------------------------ */
+  email: {
+    title: "Email CommuterChoice",
+    intro: "Fill this in and we'll open an email to {ccEmail} for you. You send it yourself from your own email.",
+    inactiveNote: "Jawnt tells you to contact HR, but for the bike benefit please email us instead.",
+    fields: {
+      name:       { label: "Full name", required: true },
+      harvardId:  { label: "Harvard ID", required: false, hint: "Including this helps us find your record faster." },
+      school:     { label: "School and department", required: true, hint: "For example: GSAS, Department of History" },
+      situation:  { label: "Your situation", required: true },
+      details:    { label: "Anything else?", required: false },
+    },
+    optionalTag: "(optional)",
+    requiredError: "Please fill this in.",
+    situations: {
+      inactive:   "Jawnt says my status is Inactive",
+      ended:      "I was a grad student worker earlier this year but my role has ended",
+      notRoster:  "I'm not on the roster",
+      transit:    "I'm unsure about transit or parking",
+      other:      "Other",
+    },
+    screenshotReminder: "Please attach a screenshot of what Jawnt shows. Email links can't add attachments, so you'll need to attach it yourself before sending.",
+    sendButton: "Open my email",
+    fallbackTitle: "Didn't open? Copy and send it yourself",
+    fallbackIntro: "If no email opened, paste these into a new email.",
+    toLabel: "To",
+    subjectLabel: "Subject",
+    bodyLabel: "Message",
+
+    // The email itself.
+    subject: "Bike benefit access: {name}",
+    bodyGreeting: "Hello CommuterChoice,",
+    bodyIntro: "I used the bike benefit eligibility page and need help with my access.",
+    bodyNotProvided: "(not provided)",
+    bodyScreenshot: "Screenshot of what Jawnt shows: attached",
+    bodySignoff: "Thank you,",
+  },
+};
+</script>
+
+<style>
+  :root {
+    --crimson: #A51C30;
+    --crimson-dark: #7d1524;
+    --ink: #1e1e1e;
+    --muted: #555;
+    --line: #d8d8d8;
+    --bg: #f5f4f2;
+    --card: #fff;
+    --note: #fff7e0;
+    --note-line: #e6c65c;
+    --ok: #1d6b3a;
+    --focus: #1a5fb4;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+  header .kicker {
+    color: var(--crimson); font-weight: 700; font-size: 13px;
+    letter-spacing: .06em; text-transform: uppercase; margin: 0 0 4px;
+  }
+  header h1 { margin: 0 0 8px; font-size: 30px; line-height: 1.2; }
+  header p { margin: 0 0 20px; color: var(--muted); font-size: 15px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--crimson);
+    border-radius: 8px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.05);
+  }
+  .progress { color: var(--muted); font-size: 14px; margin: 0 0 6px; }
+  h2 { margin: 0 0 8px; font-size: 22px; line-height: 1.3; }
+  h2:focus { outline: none; }
+  .hint { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+  p { margin: 0 0 12px; }
+  .choices { display: grid; gap: 10px; margin: 16px 0 0; }
+  .choice {
+    display: block; width: 100%; text-align: left; font: inherit; color: var(--ink);
+    background: #fff; border: 2px solid var(--line); border-radius: 8px;
+    padding: 14px 16px; cursor: pointer;
+  }
+  .choice:hover { border-color: var(--crimson); background: #fdf6f7; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 3px solid var(--focus); outline-offset: 2px;
+  }
+  .nav { display: flex; gap: 12px; justify-content: space-between; align-items: center; margin-top: 24px; flex-wrap: wrap; }
+  .btn {
+    font: inherit; font-weight: 600; border-radius: 6px; padding: 10px 18px; cursor: pointer;
+    border: 2px solid var(--crimson); background: var(--crimson); color: #fff;
+  }
+  .btn:hover { background: var(--crimson-dark); border-color: var(--crimson-dark); }
+  .btn.secondary { background: #fff; color: var(--crimson); }
+  .btn.secondary:hover { background: #fdf6f7; }
+  .btn.small { padding: 6px 12px; font-size: 15px; }
+  .linkbtn {
+    font: inherit; background: none; border: 0; padding: 0; color: var(--crimson);
+    text-decoration: underline; cursor: pointer; text-align: left;
+  }
+  a { color: var(--crimson); }
+  .badge { display: inline-block; font-weight: 700; font-size: 14px; border-radius: 4px; padding: 2px 8px; margin-bottom: 8px; }
+  .badge.ok { background: #e3f3e8; color: var(--ok); }
+  .badge.no { background: #f6e3e6; color: var(--crimson-dark); }
+  .badge.info { background: #e6eef8; color: #1a4a8a; }
+  .note {
+    background: var(--note); border: 1px solid var(--note-line); border-radius: 6px;
+    padding: 12px 14px; margin: 14px 0; font-size: 15px;
+  }
+  .copyrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 14px; }
+  .copyrow code {
+    font: 16px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: #f1f1f1; border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px;
+    word-break: break-all;
+  }
+  .copystatus { font-size: 14px; color: var(--ok); min-width: 4em; }
+  form .field { margin-bottom: 18px; }
+  label { display: block; font-weight: 600; margin-bottom: 4px; }
+  .opt { font-weight: 400; color: var(--muted); }
+  .fieldhint { display: block; color: var(--muted); font-size: 14px; margin: -2px 0 6px; }
+  input[type=text], select, textarea {
+    width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #aaa; border-radius: 6px; background: #fff; color: var(--ink);
+  }
+  textarea { min-height: 110px; resize: vertical; }
+  textarea.preview { min-height: 260px; font: 15px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #fafafa; }
+  [aria-invalid=true] { border-color: var(--crimson); border-width: 2px; }
+  .error { color: var(--crimson); font-size: 14px; margin-top: 4px; }
+  .fallback { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 20px; }
+  .fallback h3 { font-size: 18px; margin: 0 0 6px; }
+  .setup-warning {
+    background: #fde8e8; border: 2px solid #c0392b; color: #7a1d14; border-radius: 6px;
+    padding: 12px 14px; margin-bottom: 16px; font-size: 15px;
+  }
+  footer { margin-top: 24px; color: var(--muted); font-size: 14px; text-align: center; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 480px) {
+    header h1 { font-size: 26px; }
+    .card { padding: 18px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="kicker" id="kicker"></p>
+    <h1 id="title"></h1>
+    <p id="intro"></p>
+  </header>
+  <div id="setup-warning"></div>
+  <main class="card" id="screen" aria-live="polite"></main>
+  <footer id="footer"></footer>
+</div>
+
+<noscript>
+  <p style="max-width:640px;margin:0 auto;padding:0 16px">This page needs JavaScript. Please email CommuterChoice at commuterchoice@harvard.edu.</p>
+</noscript>
+
+<script>
+/* =====================================================================
+   PAGE LOGIC. STAFF DO NOT NEED TO EDIT BELOW THIS LINE.
+   Nothing here sends data anywhere. Text the student types is only put
+   into a mailto: link that opens their own email program.
+   ===================================================================== */
+(function () {
+  "use strict";
+
+  // ---------- Small helpers ----------
+  const year = Number(CONFIG.benefitYear);
+  const deadline = CONFIG.deadlineOverride || ("January 31, " + (year + 1));
+  const vars = { year: String(year), deadline: deadline, ccEmail: CONFIG.commuterChoiceEmail, hgsuEmail: CONFIG.hgsuEmail };
+
+  function fill(text, extra) {
+    const all = Object.assign({}, vars, extra || {});
+    return String(text).replace(/\{(\w+)\}/g, (m, k) => (k in all ? all[k] : m));
+  }
+
+  // Build elements without ever using innerHTML, so typed text can't become markup.
+  function el(tag, attrs, children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === false || v === null || v === undefined) continue;
+      if (k === "text") node.textContent = v;
+      else if (k === "class") node.className = v;
+      else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v === true ? "" : v);
+    }
+    for (const c of [].concat(children || [])) {
+      if (c === null || c === undefined || c === false) continue;
+      node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+    }
+    return node;
+  }
+
+  function paragraphs(list) {
+    return [].concat(list || []).map(t => el("p", { text: fill(t) }));
+  }
+
+  function copyText(text, statusNode) {
+    const done = ok => {
+      statusNode.textContent = ok ? CONFIG.buttons.copied : CONFIG.buttons.copyFailed;
+      clearTimeout(statusNode._t);
+      statusNode._t = setTimeout(() => { statusNode.textContent = ""; }, 3000);
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(() => done(true), () => done(legacyCopy(text)));
+    } else {
+      done(legacyCopy(text));
+    }
+  }
+  function legacyCopy(text) {
+    const ta = el("textarea", { readonly: true, style: "position:fixed;top:-1000px;opacity:0" });
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+  function copyButton(getText, label) {
+    const status = el("span", { class: "copystatus", role: "status" });
+    const btn = el("button", {
+      type: "button", class: "btn secondary small",
+      "aria-label": label ? CONFIG.buttons.copy + " " + label : null,
+      onclick: () => copyText(getText(), status),
+      text: CONFIG.buttons.copy,
+    });
+    return [btn, status];
+  }
+
+  // ---------- Navigation ----------
+  // history holds the screens visited, so Back always returns to the previous one.
+  const history = [];
+  const root = document.getElementById("screen");
+
+  function go(id, data) {
+    history.push({ id: id, data: data || {} });
+    render();
+  }
+  function back() {
+    if (history.length > 1) history.pop();
+    render();
+  }
+  function startOver() {
+    history.length = 0;
+    go("role");
+  }
+
+  function render() {
+    const cur = history[history.length - 1];
+    root.replaceChildren(...SCREENS[cur.id](cur.data));
+    const heading = root.querySelector("h2");
+    if (heading) { heading.setAttribute("tabindex", "-1"); heading.focus(); }
+    window.scrollTo(0, 0);
+  }
+
+  function nav(opts) {
+    opts = opts || {};
+    const left = history.length > 1
+      ? el("button", { type: "button", class: "btn secondary", onclick: back, text: "← " + CONFIG.buttons.back })
+      : el("span");
+    const right = opts.startOver
+      ? el("button", { type: "button", class: "linkbtn", onclick: startOver, text: CONFIG.buttons.startOver })
+      : null;
+    return el("div", { class: "nav" }, [left, right]);
+  }
+
+  function question(step, q, routes) {
+    return [
+      el("p", { class: "progress", text: fill(CONFIG.progress, { n: step }) }),
+      el("h2", { text: fill(q.question) }),
+      q.hint ? el("p", { class: "hint", text: fill(q.hint) }) : null,
+      el("div", { class: "choices" }, Object.keys(routes).map(key =>
+        el("button", { type: "button", class: "choice", onclick: routes[key], text: fill(q.options[key]) })
+      )),
+      nav(),
+    ];
+  }
+
+  function benefitLink() {
+    return el("p", {}, [el("a", { href: CONFIG.benefitPageUrl, target: "_blank", rel: "noopener noreferrer", text: CONFIG.benefitPageLinkText })]);
+  }
+
+  // ---------- Screens ----------
+  const SCREENS = {
+
+    role: () => question(1, CONFIG.role, {
+      current:    () => go("transit"),
+      ended:      () => go("email", { situation: "ended" }),
+      fellowship: () => go("resultFellowship"),
+      unsure:     () => go("resultUnsure"),
+    }),
+
+    transit: () => question(2, CONFIG.transit, {
+      yes:    () => go("transitNote"),
+      no:     () => go("jawnt"),
+      unsure: () => go("email", { situation: "transit" }),
+    }),
+
+    transitNote: () => {
+      const c = CONFIG.transitNote;
+      return [
+        el("h2", { text: fill(c.title) }),
+        ...paragraphs(c.body),
+        el("div", { class: "nav" }, [
+          el("button", { type: "button", class: "btn secondary", onclick: back, text: "← " + CONFIG.buttons.back }),
+          el("button", { type: "button", class: "btn", onclick: () => go("jawnt"), text: CONFIG.buttons.continue + " →" }),
+        ]),
+      ];
+    },
+
+    jawnt: () => question(3, CONFIG.jawnt, {
+      yes:      () => go("resultEligible"),
+      no:       () => go("email", { situation: "notRoster" }),
+      inactive: () => go("email", { situation: "inactive" }),
+      unsure:   () => go("email", { situation: "other" }),
+    }),
+
+    resultEligible: () => {
+      const c = CONFIG.resultEligible;
+      return [
+        el("span", { class: "badge ok", text: "✓ Eligible" }),
+        el("h2", { text: fill(c.title) }),
+        ...paragraphs(c.body),
+        el("p", { text: fill(c.linkIntro) }),
+        benefitLink(),
+        nav({ startOver: true }),
+      ];
+    },
+
+    resultFellowship: () => {
+      const c = CONFIG.resultFellowship;
+      return [
+        el("span", { class: "badge no", text: "Not eligible" }),
+        el("h2", { text: fill(c.title) }),
+        ...paragraphs(c.body),
+        benefitLink(),
+        nav({ startOver: true }),
+      ];
+    },
+
+    resultUnsure: () => {
+      const c = CONFIG.resultUnsure;
+      return [
+        el("span", { class: "badge info", text: "Next step" }),
+        el("h2", { text: fill(c.title) }),
+        ...paragraphs(c.body),
+        el("div", { class: "copyrow" }, [
+          el("strong", { text: c.hgsuLabel + ":" }),
+          el("code", { text: CONFIG.hgsuEmail }),
+          ...copyButton(() => CONFIG.hgsuEmail, c.hgsuLabel),
+        ]),
+        el("div", { class: "note", text: fill(c.hrNote) }),
+        el("p", {}, [el("button", { type: "button", class: "linkbtn", onclick: () => go("email", { situation: "notRoster" }), text: fill(c.secondaryLink) })]),
+        nav({ startOver: true }),
+      ];
+    },
+
+    email: (data) => emailScreen(data),
+  };
+
+  // ---------- Email form ----------
+  function emailScreen(data) {
+    const c = CONFIG.email;
+    const f = c.fields;
+    const inputs = {};
+    const errors = {};
+
+    function field(key, control) {
+      const def = f[key];
+      const id = "f-" + key;
+      control.id = id;
+      const hintId = def.hint ? id + "-hint" : null;
+      const errId = id + "-err";
+      control.setAttribute("aria-describedby", [hintId, errId].filter(Boolean).join(" "));
+      if (def.required) control.setAttribute("aria-required", "true");
+      inputs[key] = control;
+      errors[key] = el("div", { class: "error", id: errId });
+      return el("div", { class: "field" }, [
+        el("label", { for: id }, [fill(def.label), def.required ? null : el("span", { class: "opt", text: " " + c.optionalTag })]),
+        def.hint ? el("span", { class: "fieldhint", id: hintId, text: fill(def.hint) }) : null,
+        control,
+        errors[key],
+      ]);
+    }
+
+    const situation = el("select", {}, Object.keys(c.situations).map(k =>
+      el("option", { value: k, text: fill(c.situations[k]) })
+    ));
+    situation.value = data.situation && c.situations[data.situation] ? data.situation : "other";
+
+    const inactiveNote = el("div", { class: "note", text: fill(c.inactiveNote) });
+    const syncInactive = () => { inactiveNote.hidden = situation.value !== "inactive"; };
+    situation.addEventListener("change", syncInactive);
+    syncInactive();
+
+    const fallback = el("div", { class: "fallback", hidden: true });
+
+    function values() {
+      const v = {};
+      for (const k of Object.keys(inputs)) v[k] = inputs[k].value.trim();
+      v.situationLabel = fill(c.situations[v.situation]);
+      return v;
+    }
+    function buildEmail(v) {
+      const na = c.bodyNotProvided;
+      const lines = [
+        c.bodyGreeting,
+        "",
+        fill(c.bodyIntro),
+        "",
+        f.name.label + ": " + v.name,
+        f.harvardId.label + ": " + (v.harvardId || na),
+        f.school.label + ": " + v.school,
+        f.situation.label + ": " + v.situationLabel,
+        "",
+        f.details.label,
+        v.details || na,
+        "",
+        c.bodyScreenshot,
+        "",
+        c.bodySignoff,
+        v.name,
+      ];
+      return {
+        to: CONFIG.commuterChoiceEmail,
+        subject: fill(c.subject, { name: v.name }),
+        body: lines.join("\n"),
+      };
+    }
+
+    function validate() {
+      let firstBad = null;
+      for (const k of Object.keys(inputs)) {
+        const bad = f[k].required && !inputs[k].value.trim();
+        inputs[k].setAttribute("aria-invalid", bad ? "true" : "false");
+        errors[k].textContent = bad ? c.requiredError : "";
+        if (bad && !firstBad) firstBad = inputs[k];
+      }
+      if (firstBad) firstBad.focus();
+      return !firstBad;
+    }
+
+    function onSubmit(e) {
+      e.preventDefault();
+      if (!validate()) return;
+      const m = buildEmail(values());
+      const href = "mailto:" + encodeURIComponent(m.to).replace(/%40/g, "@") +
+        "?subject=" + encodeURIComponent(m.subject) +
+        "&body=" + encodeURIComponent(m.body.replace(/\n/g, "\r\n"));
+      showFallback(m);
+      window.location.href = href;
+    }
+
+    function showFallback(m) {
+      const bodyBox = el("textarea", { class: "preview", readonly: true, id: "fallback-body", "aria-label": c.bodyLabel });
+      bodyBox.value = m.body;
+      fallback.replaceChildren(
+        el("h3", { text: fill(c.fallbackTitle) }),
+        el("p", { class: "hint", text: fill(c.fallbackIntro) }),
+        el("div", { class: "copyrow" }, [el("strong", { text: c.toLabel + ":" }), el("code", { text: m.to }), ...copyButton(() => m.to, c.toLabel)]),
+        el("div", { class: "copyrow" }, [el("strong", { text: c.subjectLabel + ":" }), el("code", { text: m.subject }), ...copyButton(() => m.subject, c.subjectLabel)]),
+        el("div", { class: "copyrow" }, [el("strong", { text: c.bodyLabel + ":" }), ...copyButton(() => m.body, c.bodyLabel)]),
+        bodyBox,
+      );
+      fallback.hidden = false;
+    }
+
+    const form = el("form", { novalidate: true, onsubmit: onSubmit }, [
+      field("name", el("input", { type: "text", autocomplete: "name" })),
+      field("harvardId", el("input", { type: "text", inputmode: "numeric", autocomplete: "off" })),
+      field("school", el("input", { type: "text", autocomplete: "organization" })),
+      field("situation", situation),
+      inactiveNote,
+      field("details", el("textarea", {})),
+      el("div", { class: "note" }, [el("strong", { text: "📎 " }), fill(c.screenshotReminder)]),
+      el("button", { type: "submit", class: "btn", text: fill(c.sendButton) }),
+    ]);
+
+    // Hide the fallback again if the student edits the form after opening email.
+    form.addEventListener("input", () => { fallback.hidden = true; });
+
+    return [
+      el("h2", { text: fill(c.title) }),
+      el("p", { class: "hint", text: fill(c.intro) }),
+      form,
+      fallback,
+      nav({ startOver: true }),
+    ];
+  }
+
+  // ---------- Start ----------
+  document.getElementById("kicker").textContent = fill(CONFIG.header.kicker);
+  document.getElementById("title").textContent = fill(CONFIG.header.title);
+  document.getElementById("intro").textContent = fill(CONFIG.header.intro);
+  document.getElementById("footer").textContent = fill(CONFIG.footer);
+
+  // Warn staff (on the page itself) if a setting still says TODO.
+  const todo = Object.entries(CONFIG).filter(([, v]) => typeof v === "string" && /TODO/i.test(v)).map(([k]) => k);
+  if (todo.length) {
+    document.getElementById("setup-warning").appendChild(el("div", { class: "setup-warning", role: "alert",
+      text: "Setup needed before publishing: fill in " + todo.join(", ") + " in the CONFIG section at the top of this file." }));
+  }
+
+  go("role");
+})();
+</script>
+</body>
+</html>
