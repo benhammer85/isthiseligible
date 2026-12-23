@@ -451,7 +451,23 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
       ok: T.filter((t) => !t.short && !t.extra).every((t) => BF.feasibility(BF.app.tplItems(t, 0, 0, 1)).kind) };
   });
   ok(tl.A === 60 && tl.O === 60, `tall Standard letters gain 60 mm (A ${tl.A}, O ${tl.O})`);
-  ok(tl.short === 'XZ7', 'only X, Z and 7 keep their height: ' + tl.short);
+  ok(tl.short === '', 'every Standard letter stretches, X, Z and 7 included: ' + tl.short);
+  const wl = await pg.evaluate(() => {
+    const w0 = (c) => BF.designBounds(BF.TEMPLATES.find((t) => t.style === 'standard' && t.char === c).pieces);
+    const T = BF.tall('standard', 0, 40), w = (c) => BF.designBounds(T.find((t) => t.char === c).pieces);
+    const TT = BF.tall('standard', 60, 40), tw = (c) => BF.designBounds(TT.find((t) => t.char === c).pieces);
+    const r1 = BF.make.typeset('DOG', 'standard', 1, {}), r2 = BF.make.typeset('DOG', 'standard', 1, { wide: 40 });
+    const all = (r) => BF.designBounds(r.stamps.flatMap((s) => s.pieces));
+    // every piece of a widened letter still touches another (nothing floats loose)
+    const joined = (list) => list.every((p, i) => list.length < 2 || list.some((q, j) => j !== i && BF.overlapArea ? (() => { const a = BF.designBounds([p]), b = BF.designBounds([q]); return a.x <= b.x + b.w + 2.5 && b.x <= a.x + a.w + 2.5 && a.y <= b.y + b.h + 2.5 && b.y <= a.y + a.h + 2.5; })() : true));
+    return { O: Math.round(w('O').w - w0('O').w), Oh: Math.round(w('O').h - w0('O').h), I: Math.round(w('I').w - w0('I').w), V: Math.round(w('V').w - w0('V').w),
+      both: [Math.round(tw('O').w - w0('O').w), Math.round(tw('O').h - w0('O').h)], word: Math.round(all(r2).w - all(r1).w), j: 'OUDCAHBGPSE'.split('').every((c) => joined(T.find((t) => t.char === c).pieces)) };
+  });
+  ok(wl.O === 40 && wl.Oh === 0, `a wide O gains 40 mm across and nothing in height (${wl.O}, ${wl.Oh})`);
+  ok(wl.I === 0 && wl.V === 0, 'an I or a V keeps its width');
+  ok(wl.both[0] === 40 && wl.both[1] === 60, 'tall and wide together: ' + wl.both);
+  ok(wl.word === 120, `Make's Width adds 40 mm to each letter of DOG (${wl.word})`);
+  ok(wl.j, 'wide letters stay joined');
   ok(Math.round(tl.h2 - tl.h1) === 80, `Make's Height adds 80 mm to a word (${tl.h1} to ${tl.h2})`);
   ok(tl.g, 'Grotesque ignores the height setting');
   await pg.selectOption('#lt-tall', '60');

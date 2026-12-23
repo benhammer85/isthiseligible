@@ -462,7 +462,7 @@
     return t.pieces.map((q, i) => ({ uid: -(i + 1), piece: q.piece, x: q.x + ox, y: q.y + oy, rot: q.rot, flip: !!q.flip, pass: 1, group }));
   }
   function tplFeas(t) {
-    const k = t.style + t.char + (t.stretched || '');
+    const k = t.style + t.char + (t.stretched || '') + 'w' + (t.widened || '');
     if (!feasCache.has(k)) feasCache.set(k, BF.feasibility(tplItems(t, 0, 0, 1)));
     return feasCache.get(k);
   }
@@ -486,7 +486,8 @@
     const st = BF.STYLES.find((s) => s.id === curStyle) || BF.STYLES[0];
     $('style-tabs').innerHTML = BF.STYLES.map((s) => `<button role="tab" data-style="${s.id}" aria-selected="${s.id === st.id}">${esc(s.name)}</button>`).join('');
     $('style-note').textContent = `${st.name}: type height ${st.height ? st.height + ' mm' : '40 to 70 mm'}. Tap letters to spell a word; each one lands to the right of the last. Colours show the planned passes.` + (+$('lt-scale').value > 1 ? ` Poster size refills the letter with pieces at ${$('lt-scale').value}× (${st.height ? st.height * $('lt-scale').value + ' mm tall' : 'two or three times as tall'}), reusing pieces over several passes.` : '');
-    $('lt-tall-l').hidden = !BF.TALL_STYLES.includes(st.id);
+    $('lt-tall-l').hidden = $('lt-wide-l').hidden = !BF.TALL_STYLES.includes(st.id);
+    if (+$('lt-wide').value && BF.TALL_STYLES.includes(st.id)) $('style-note').textContent += ` Wide letters are cut the other way, through flat strokes only, and lengthened with bars; letters built from slants (M, V, W, X …) keep their width.`;
     if (+$('lt-tall').value && BF.TALL_STYLES.includes(st.id)) $('style-note').textContent += ` Tall letters are cut across where only upright strokes cross and lengthened with bars, after the stretched letters of Will Mower's Alpha-Set poster. Letters marked "as drawn" have no clean place to cut.`;
     let sep = false;
     $('gallery').innerHTML = shownTpls(st.id).map((t) => {
@@ -504,10 +505,12 @@
   $('lt-scale').onchange = () => renderLetters();
   $('lt-tall').value = String(store.get('bf.tall', 0));
   $('lt-tall').onchange = () => { store.set('bf.tall', +$('lt-tall').value); renderLetters(); };
+  $('lt-wide').value = String(store.get('bf.wide', 0));
+  $('lt-wide').onchange = () => { store.set('bf.wide', +$('lt-wide').value); renderLetters(); };
   // the letters as the gallery shows them: stretched when a height is chosen and the style allows it
   function shownTpls(sid) {
-    const D = +$('lt-tall').value;
-    return D && BF.TALL_STYLES.includes(sid) ? BF.tall(sid, D) : tplByStyle(sid);
+    const D = +$('lt-tall').value, W = +$('lt-wide').value;
+    return (D || W) && BF.TALL_STYLES.includes(sid) ? BF.tall(sid, D, W) : tplByStyle(sid);
   }
   $('style-tabs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-style]'); if (!b) return;
