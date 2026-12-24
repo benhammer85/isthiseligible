@@ -153,6 +153,7 @@
     ['waves', 'Waves', (s) => !!s.waves, (on) => ({ waves: on ? 1 : 0 }), true],
     ['turns', 'Random turns', (s) => !!s.turns, (on) => ({ turns: on ? 1 : 0 }), true],
     ['echo', 'Echo', (s) => s.echo, (on) => ({ echo: on }), true],
+    ['sten', 'Stencil', (s) => !!s.sten, (on) => ({ sten: on })],
     ['stag', 'Staggered', (s) => !!s.stag, (on, s) => Object.assign({ stag: on ? 1 : 0 }, on && !BF.TALL_STYLES.includes(s.style) ? { style: 'standard' } : {}), true],
   ];
   function renderPick() {
@@ -192,7 +193,7 @@
     else if (d.scale) mk.set({ scale: +d.scale });
     else if (d.border === 'none') mk.set({ noBorder: true });
     else if (d.border) mk.newBorder(d.border === 'wavy');
-    else if (d.trick === 'none') mk.set({ over: 0, lines: 'one', pop: false, cap: false, waves: 0, turns: 0, echo: false, stag: 0 });
+    else if (d.trick === 'none') mk.set({ over: 0, lines: 'one', pop: false, cap: false, waves: 0, turns: 0, echo: false, stag: 0, sten: false });
     else if (d.trick) {
       const t = TRICKS.find((x) => x[0] === d.trick), on = !t[2](s);
       const patch = t[3](on, s);

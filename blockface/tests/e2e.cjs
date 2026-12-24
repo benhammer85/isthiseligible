@@ -374,7 +374,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   const tidy = await pg.evaluate(() => { let n = 0; for (let i = 0; i < 15; i++) if (BF.sheet.borderOK(BF.sheet.randomBorder(Object.assign({}, BF.sheet.DEF, { fill: 'none' })))) n++; return n; });
   ok(tidy === 15, `random borders are tidy: no overlaps, even repeats, corners in scale (${tidy}/15)`);
   // single letter, pencil line, today's idea, remix
-  await pg.evaluate(() => BF.make.open()); await pg.fill('#mk-text', 'Art'); await pg.selectOption('#mk-layout', 'poster'); await pg.check('#mk-none'); await pg.fill('#mk-edition', '3/20'); await pg.waitForTimeout(600);
+  await pg.evaluate(() => BF.make.open()); await pg.fill('#mk-text', 'Art'); await pg.selectOption('#mk-layout', 'poster'); await pg.selectOption('#mk-over', '0'); await pg.check('#mk-none'); await pg.fill('#mk-edition', '3/20'); await pg.waitForTimeout(600);
   ok(await pg.evaluate(() => BF.make.word.stamps.length) === 1, 'single letter layout sets just the first letter');
   ok(/3\/20/.test(await pg.innerHTML('#mk-view')) && /Art/.test(await pg.innerHTML('#mk-view')), 'the pencil line shows the edition and title');
   await pg.click('#mk-today'); await pg.waitForTimeout(500); const td = await pg.evaluate(() => JSON.stringify(BF.make.history.at(-1).st));
@@ -523,6 +523,17 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   });
   ok(sg.stepped >= 18 && sg.hs.length === 1 && sg.hs[0] === 120 && sg.slants === 2 && sg.h === 120, `staggered Standard: ${sg.stepped} letters step sideways on two slants, the rest stretch to match, all ${sg.hs} mm tall`);
   ok(sg.s1 === 1 && sg.sel === '1' && sg.info && sg.s2 === 0, 'Tell it: "staggered" sets the Stagger option and says so; "no staggered" turns it off ' + JSON.stringify([sg.s1, sg.sel, sg.info, sg.s2]));
+  const cb = await pg.evaluate(() => {
+    const T = BF.TEMPLATES.filter((t) => t.style === 'combo' && !t.extra), nz = (t) => t.pieces.map((p) => ({ ...p, flip: !!p.flip }));
+    const sizes = T.filter((t) => /[A-Z0-9]/.test(t.char)).map((t) => BF.designBounds(nz(t)).h);
+    const r = BF.make.typeset('Good mood!', 'combo', 1, {});
+    const plain = BF.make.typeset('HELLO', 'standard', 1, {}), st = BF.make.typeset('HELLO', 'standard', 1, { sten: true });
+    const said = BF.make.tell('stencil, combination'), on = [BF.make.st.sten, BF.make.st.style, /stencil/.test(document.getElementById('mk-info').textContent)];
+    BF.make.tell('no stencil');
+    return { n: T.length, styles: BF.STYLES.map((s) => s.id).includes('combo'), h50: sizes.every((h) => Math.abs(h - 50) < 0.6), avg: T.reduce((a, t) => a + t.pieces.length, 0) / T.length, missing: r.missing, punct: BF.TEMPLATES.some((t) => t.style === 'combo' && t.char === '!'), same: plain.all.length === st.all.length, wider: st.bounds.w > plain.bounds.w, on, off: BF.make.st.sten };
+  });
+  ok(cb.n >= 36 && cb.styles && cb.h50 && cb.avg < 4.6 && !cb.missing.length && cb.punct, `Combination style: ${cb.n} letters and figures, all 50 mm tall, ${cb.avg.toFixed(1)} stamps each, with punctuation`);
+  ok(cb.same && cb.wider && cb.on[0] === true && cb.on[1] === 'combo' && cb.on[2] && cb.off === false, 'Stencil gaps: same stamps, pulled apart; Tell it "stencil, combination" sets both, "no stencil" undoes it ' + JSON.stringify(cb.on));
   const sp2 = await pg.evaluate(() => { const seen = new Set(); for (let i = 0; i < 80; i++) { BF.make.surprise(); const s = BF.make.st; if (s.over === 2) seen.add('carved'); if (s.lines === 'accent') seen.add('accent'); if (s.turns) seen.add('turns'); } return [...seen].sort().join(); });
   ok(sp2 === 'accent,carved,turns', 'Surprise me can carve, accent and turn: ' + sp2);
   await pg.evaluate(() => BF.make.open());

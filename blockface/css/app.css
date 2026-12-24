@@ -346,6 +346,7 @@ header nav #btn-home[aria-pressed=true]{background:var(--paper);color:var(--ink)
 .tricks i.tk-over{text-shadow:4px 3px 0 rgb(224 68 43 / .7)}
 .tricks i.tk-double{text-shadow:7px 0 0 rgb(31 111 181 / .6)}
 .tricks i.tk-two{background:linear-gradient(90deg,var(--ink) 50%,var(--red) 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tricks i.tk-sten{background:linear-gradient(180deg,var(--ink) 44%,transparent 44% 56%,var(--ink) 56%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .tricks i.tk-curves{color:var(--p2)}
 .tricks i.tk-vowels{color:var(--red)}
 .tricks i.tk-cap{font-size:26px}
