@@ -513,6 +513,16 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') 
   await pg.evaluate(() => BF.make.open());
   const tk = await pg.evaluate(() => { const r = BF.make.tell('carved, one accent, random turns'); const s = BF.make.st; const out = [r, s.over, s.lines, s.turns, document.getElementById('mk-over').value, document.getElementById('mk-turns').value, /carved/.test(document.getElementById('mk-info').textContent)]; BF.make.tell('not carved, no accent, no random turns'); out.push(s.over, s.lines, s.turns); BF.make.tell('take turns'); out.push(s.turns, s.lines); return out; });
   ok(tk[1] === 2 && tk[2] === 'accent' && tk[3] === 1 && tk[4] === '2' && tk[5] === '1' && tk[6] && tk[7] === 0 && tk[8] === 'one' && tk[9] === 0 && tk[10] === 0 && tk[11] === 'alt', 'Tell it: carved, one accent, random turns, and off again: ' + JSON.stringify(tk));
+  const sg = await pg.evaluate(() => {
+    const T = BF.staggered('standard', 1).filter((t) => /^[A-Z]$/.test(t.char));
+    const hs = [...new Set(T.map((t) => Math.round(BF.designBounds(t.pieces.map((p) => ({ ...p, flip: !!p.flip }))).h)))];
+    const O = T.find((t) => t.char === 'O'), r = BF.make.typeset('HELLO', 'standard', 1, { stag: 1 });
+    const said = BF.make.tell('staggered'), s1 = BF.make.st.stag, sel = document.getElementById('mk-stag').value, info = /staggered/.test(document.getElementById('mk-info').textContent);
+    BF.make.tell('no staggered');
+    return { stepped: T.filter((t) => !t.plain).length, hs, slants: O.pieces.filter((p) => p.piece === 14).length, h: Math.round(r.bounds.h), s1, sel, info, s2: BF.make.st.stag };
+  });
+  ok(sg.stepped >= 18 && sg.hs.length === 1 && sg.hs[0] === 120 && sg.slants === 2 && sg.h === 120, `staggered Standard: ${sg.stepped} letters step sideways on two slants, the rest stretch to match, all ${sg.hs} mm tall`);
+  ok(sg.s1 === 1 && sg.sel === '1' && sg.info && sg.s2 === 0, 'Tell it: "staggered" sets the Stagger option and says so; "no staggered" turns it off ' + JSON.stringify([sg.s1, sg.sel, sg.info, sg.s2]));
   const sp2 = await pg.evaluate(() => { const seen = new Set(); for (let i = 0; i < 80; i++) { BF.make.surprise(); const s = BF.make.st; if (s.over === 2) seen.add('carved'); if (s.lines === 'accent') seen.add('accent'); if (s.turns) seen.add('turns'); } return [...seen].sort().join(); });
   ok(sp2 === 'accent,carved,turns', 'Surprise me can carve, accent and turn: ' + sp2);
   await pg.evaluate(() => BF.make.open());

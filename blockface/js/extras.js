@@ -393,6 +393,69 @@
     tallCache.set(key, out);
     return out;
   }
+
+  /* ---------- staggered letters ----------
+     One part of each letter steps sideways, like the long O on the Alpha-Set poster:
+     the letter is cut across near its middle, the top half moves 10 mm over, and every
+     stroke that crosses the cut gets a slant (#14, or #7 the other way) 40 mm tall to
+     join the halves. The rest of the letter is stamped as usual. An upright bar that
+     crosses the cut is split in two at the cut; a letter with no clean cut stays as is. */
+  const BARLEN = { 1: 30, 8: 40, 18: 20, 15: 10 };
+  const BAR_OF = { 10: 15, 20: 18, 30: 1, 40: 8 };
+  function splitBars(list, y) {
+    const out = [];
+    for (const p of list) {
+      const q = pb(p);
+      if (!(q.y < y - 0.3 && q.y + q.h > y + 0.3)) { out.push(p); continue; }
+      const L = BARLEN[p.piece];
+      if (!L || !near(q.w, C) || (p.rot % 180) !== 0) return null;
+      const a = Math.round((y - q.y) * 100) / 100, b = Math.round((q.y + q.h - y) * 100) / 100;
+      const parts = [];
+      for (const [len, top] of [[a, q.y], [b, y]]) {
+        let left = Math.round(len / C), yy = top;
+        if (Math.abs(len / C - left) > 0.08 || left < 1) return null;
+        for (const s of split(left)) { parts.push({ piece: BAR_OF[s * C], x: q.x, y: Math.round(yy * 100) / 100, rot: 0, flip: false }); yy += s * C; }
+      }
+      out.push(...parts);
+    }
+    return out;
+  }
+  function stagger(t, dir = 1) {
+    const list0 = t.pieces.map((q) => ({ piece: q.piece, x: q.x, y: q.y, rot: q.rot, flip: !!q.flip }));
+    const b = BF.designBounds(list0), mid = b.y + b.h * 0.5;
+    const ys = new Set();
+    for (let y = b.y + 10; y <= b.y + b.h - 10; y += 5) ys.add(Math.round(y * 100) / 100);
+    for (const p of list0) { const q = pb(p); for (const v of [q.y, q.y + q.h]) if (v >= b.y + 9.5 && v <= b.y + b.h - 9.5) ys.add(Math.round(v * 100) / 100); }
+    let best = null;
+    for (const y of [...ys].sort((u, v) => Math.abs(u - mid) - Math.abs(v - mid))) {
+      const list = splitBars(list0, y);
+      if (!list) continue;
+      if (Math.abs(y - mid) > 12) break; // the step sits near the middle in every letter, or not at all
+      const cut = cutsOf(list, false).find((c) => near(c.y, y) && !c.cross.length);
+      // only upright strokes meet the cut (a slant would fight a diagonal's own slope)
+      const same = (u, v) => { const A = spansAt(list, u), B = spansAt(list, v); return A.length === B.length && A.every((x, i) => near(x[0], B[i][0]) && near(x[1], B[i][1])); };
+      if (cut && cut.fills.length && same(y - 0.5, y - 6) && same(y + 0.5, y + 6)) { best = { list, cut }; break; }
+    }
+    if (!best) return null;
+    const { list, cut } = best, D = 40, r2 = (v) => Math.round(v * 100) / 100;
+    const out = list.map((p) => (pb(p).y >= cut.y - 0.3 ? { ...p, y: r2(p.y + D) } : { ...p, x: r2(p.x + dir * C) }));
+    for (const x of cut.fills) out.push(dir > 0 ? { piece: 14, x: r2(x), y: r2(cut.y), rot: 0, flip: false } : { piece: 7, x: r2(x - C), y: r2(cut.y), rot: 0, flip: false });
+    const nb = BF.designBounds(out);
+    for (const p of out) { p.x = r2(p.x - nb.x); p.y = r2(p.y - nb.y); }
+    const r = Object.assign({}, t, { pieces: out, staggered: dir });
+    if (t.asc != null) r.asc = t.asc + D;
+    return r;
+  }
+  const stagCache = new Map();
+  function staggered(sid, dir = 1) {
+    const key = sid + ':' + dir;
+    if (stagCache.has(key)) return stagCache.get(key);
+    // a letter with nowhere clean to step is stretched to the same height instead
+    const hi = tall(sid, 40);
+    const out = BF.TEMPLATES.filter((t) => t.style === sid).map((t, i) => (t.extra === 'punct' ? hi[i] : stagger(t, dir) || Object.assign({}, hi[i], { plain: true })));
+    stagCache.set(key, out);
+    return out;
+  }
   // the styles whose letters stretch cleanly
   const TALL_STYLES = ['standard', 'curved'];
 
@@ -400,6 +463,8 @@
   BF.widen = widen;
 
   BF.tall = tall;
+  BF.stagger = stagger;
+  BF.staggered = staggered;
   BF.TALL_STYLES = TALL_STYLES;
   BF.extras = { fill, punct, build, explode, ACCENTED, NAMES };
   if (BF.TEMPLATES && BF.STYLES && BF.designBounds) {

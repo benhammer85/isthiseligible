@@ -13,7 +13,7 @@
   const PAPERS = [['A6', 105, 148], ['A5', 148, 210], ['A4', 210, 297], ['A3', 297, 420], ['A2', 420, 594]];
 
   const NUM = ['vermilion', 'blue', 'marigold'];
-  let st = Object.assign({ text: 'HELLO', style: 'slab', scale: 1, tall: 0, wide: 0, layout: 'lines', ink: 'vermilion', ink2: 'blue', bink: 'vermilion', lines: 'one', echo: false, waves: 0, turns: 0, over: 0, cap: false, pop: false, joins: true, seed: 1, border: 0, noBorder: false }, store.get('bf.make', {}));
+  let st = Object.assign({ text: 'HELLO', style: 'slab', scale: 1, tall: 0, wide: 0, stag: 0, layout: 'lines', ink: 'vermilion', ink2: 'blue', bink: 'vermilion', lines: 'one', echo: false, waves: 0, turns: 0, over: 0, cap: false, pop: false, joins: true, seed: 1, border: 0, noBorder: false }, store.get('bf.make', {}));
   for (const k of ['ink', 'ink2', 'bink']) if (typeof st[k] === 'number') st[k] = NUM[st[k] - 1] || 'vermilion';
   let word = null, borders = [], chosen = 0;
   const rand = (seed) => { let a = seed * 9301 + 49297; return () => { a = (a * 9301 + 49297) % 233280; return a / 233280; }; };
@@ -62,8 +62,10 @@
   // wide: millimetres added to each letter's width (flat strokes lengthened)
   const tallOf = (sid, o) => ((o && o.tall) && BF.TALL_STYLES.includes(sid) ? o.tall : 0);
   const wideOf = (sid, o) => ((o && o.wide) && BF.TALL_STYLES.includes(sid) ? o.wide : 0);
-  function glyphs(sid, k, tall = 0, wide = 0) {
-    const tpls = tall || wide ? BF.tall(sid, tall, wide) : app.tplByStyle(sid);
+  // stag: one part of each letter steps sideways, 1 = the top to the right, -1 = to the left
+  const stagOf = (sid, o) => ((o && o.stag) && BF.TALL_STYLES.includes(sid) ? o.stag : 0);
+  function glyphs(sid, k, tall = 0, wide = 0, stag = 0) {
+    const tpls = stag ? BF.staggered(sid, stag) : tall || wide ? BF.tall(sid, tall, wide) : app.tplByStyle(sid);
     const find = (ch) => tpls.find((t) => t.char === ch) || tpls.find((t) => t.char === ch.toUpperCase()) || tpls.find((t) => t.char === ch.toLowerCase());
     const punct = (ch) => { const s = (BF.SHAPES || []).find((x) => x.cat === 'punct' && x.ch === ch); return s && { style: 'shape', char: s.id, pieces: s.pieces }; };
     const glyph = (ch, kk = k) => {
@@ -88,7 +90,7 @@
   const OVER = { 2: [2, 2], 5: [5, 5], 10: [10, 0] }; // 2 is Carved: a thin shadow down and right
   function typeset(text, sid, k, o) {
     o = Object.assign({ ink: 'vermilion', ink2: 'blue', lines: 'one', echo: false, waves: 0, over: 0, cap: false, pop: false }, typeof o === 'object' ? o : { ink: NUM[(o || 1) - 1] });
-    const { tpls, find, glyph } = glyphs(sid, k, tallOf(sid, o), wideOf(sid, o));
+    const { tpls, find, glyph } = glyphs(sid, k, tallOf(sid, o), wideOf(sid, o), stagOf(sid, o));
     const capG = o.cap && capFrom(sid) ? glyphs(capFrom(sid), k) : null;
     const popG = o.pop && POP_STYLE[sid] ? glyphs(POP_STYLE[sid], k) : null;
     const box = (t) => BF.designBounds(app.tplItems(t, 0, 0, 0));
@@ -279,7 +281,7 @@
     return p ? p[0] : null;
   }
   function render(rebuild) {
-    st.text = $('mk-text').value; st.style = $('mk-style').value; st.scale = +$('mk-scale').value; st.tall = +$('mk-tall').value; st.wide = +$('mk-wide').value; st.noBorder = $('mk-none').checked;
+    st.text = $('mk-text').value; st.style = $('mk-style').value; st.scale = +$('mk-scale').value; st.tall = +$('mk-tall').value; st.wide = +$('mk-wide').value; st.stag = +$('mk-stag').value; st.noBorder = $('mk-none').checked;
     st.layout = $('mk-layout').value; st.ink = $('mk-ink').value; st.ink2 = $('mk-ink2').value; st.bink = $('mk-bink').value;
     st.lines = $('mk-lines').value; st.echo = $('mk-echo').checked; st.waves = +$('mk-waves').value; st.turns = +$('mk-turns').value; st.joins = $('mk-joins').checked;
     st.over = +$('mk-over').value; st.cap = $('mk-cap').checked; st.pop = $('mk-pop').checked;
@@ -290,7 +292,7 @@
     for (const id of ['mk-echo-l', 'mk-waves-l', 'mk-turns-l', 'mk-pop-l']) $(id).hidden = comp || poster;
     $('mk-over-l').hidden = comp;
     $('mk-cap-l').hidden = comp || poster || !capFrom(st.style); // a drop cap needs a taller style to borrow from
-    $('mk-tall-l').hidden = $('mk-wide-l').hidden = comp || !BF.TALL_STYLES.includes(st.style); // Standard and Curved stretch cleanly
+    $('mk-tall-l').hidden = $('mk-wide-l').hidden = $('mk-stag-l').hidden = comp || !BF.TALL_STYLES.includes(st.style); // Standard and Curved stretch cleanly
 
     $('mk-again').hidden = !comp;
     $('mk-ink2-l').firstChild.textContent = comp ? 'Small letter ' : 'Second ink ';
@@ -313,7 +315,7 @@
     const letters = word.stamps.filter((x) => x.kind === 'letter').length, waves = word.stamps.filter((x) => x.kind === 'wave').length, border = L.stamps.filter((s) => s.kind !== 'design').length;
     const overs = word.stamps.filter((x) => x.kind === 'over').length, turns = word.stamps.filter((x) => x.kind === 'turn').length;
     const paper = fits(L.W, L.H);
-    $('mk-info').innerHTML = `<strong>${fmt(L.W)} × ${fmt(L.H)} mm</strong>${paper ? `, fits on ${paper}` : ', bigger than A2: try fewer letters a line'}. ${letters} letter${letters === 1 ? '' : 's'}${overs ? (st.over === 2 ? ', carved' : ', overprinted') : ''}${word.stamps.some((x) => x.accent) ? ', one accent' : ''}${waves ? `, ${waves} wave curves` : ''}${turns ? `, ${turns} quarter rings at random turns` : ''}${border ? ` and ${border} border stampings` : ''}.` +
+    $('mk-info').innerHTML = `<strong>${fmt(L.W)} × ${fmt(L.H)} mm</strong>${paper ? `, fits on ${paper}` : ', bigger than A2: try fewer letters a line'}. ${letters} letter${letters === 1 ? '' : 's'}${stagOf(st.style, st) && st.layout !== 'comp' ? ', staggered' : ''}${overs ? (st.over === 2 ? ', carved' : ', overprinted') : ''}${word.stamps.some((x) => x.accent) ? ', one accent' : ''}${waves ? `, ${waves} wave curves` : ''}${turns ? `, ${turns} quarter rings at random turns` : ''}${border ? ` and ${border} border stampings` : ''}.` +
       (word.missing.length ? ` <span class="warn-t">No ${esc(word.missing.join(' '))} in this style, so left out.</span>` : '');
     $('mk-go').disabled = false;
   }
@@ -325,7 +327,7 @@
   }
   function fill() {
     inkOptions();
-    $('mk-text').value = st.text; $('mk-style').value = st.style; $('mk-scale').value = String(st.scale); $('mk-tall').value = String(st.tall || 0); $('mk-wide').value = String(st.wide || 0); $('mk-none').checked = !!st.noBorder;
+    $('mk-text').value = st.text; $('mk-style').value = st.style; $('mk-scale').value = String(st.scale); $('mk-tall').value = String(st.tall || 0); $('mk-wide').value = String(st.wide || 0); $('mk-stag').value = String(st.stag || 0); $('mk-none').checked = !!st.noBorder;
     $('mk-ink').value = st.ink; $('mk-ink2').value = st.ink2; $('mk-bink').value = st.bink; $('mk-layout').value = st.layout;
     $('mk-lines').value = st.lines; $('mk-echo').checked = !!st.echo; $('mk-waves').value = String(st.waves); $('mk-turns').value = String(st.turns || 0); $('mk-joins').checked = st.joins !== false;
     $('mk-over').value = String(st.over || 0); $('mk-cap').checked = !!st.cap; $('mk-pop').checked = !!st.pop;
@@ -396,6 +398,7 @@
       scale: 1, // the TypeBook letters print cleanest; poster sizes stay a choice
       tall: layout !== 'comp' && R() < 0.3 ? pk([40, 60, 80]) : 0, // only Standard and Curved stretch
       wide: layout !== 'comp' && R() < 0.2 ? pk([20, 40]) : 0,
+      stag: layout !== 'comp' && R() < 0.15 ? pk([1, -1]) : 0,
       ink: a, ink2: b, bink: pk([a, b, a]),
       lines: a === b ? 'one' : pk(['one', 'one', 'alt', 'last', 'two', 'curves']), echo: layout === 'lines' && R() < 0.2,
       waves: layout === 'lines' && R() < 0.25 ? pk([1, 2]) : 0, turns: 0, noBorder: layout === 'poster' || R() < 0.4,
@@ -415,7 +418,7 @@
     const s = BF.STYLES.find((x) => x.id === st.style);
     const bits = [s ? s.name : st.style];
     if (st.layout === 'comp') bits.push('a composition'); else if (st.layout === 'poster') bits.push('one letter');
-    if (st.layout !== 'comp' && BF.TALL_STYLES.includes(st.style)) { if (st.tall) bits.push('tall'); if (st.wide) bits.push('wide'); }
+    if (st.layout !== 'comp' && BF.TALL_STYLES.includes(st.style)) { if (st.stag) bits.push('staggered'); else { if (st.tall) bits.push('tall'); if (st.wide) bits.push('wide'); } }
     if (st.cap && capFrom(st.style) && st.layout === 'lines') bits.push('big first letter');
     if (st.pop && st.layout === 'lines') bits.push('vowels stand out');
     const many = st.layout === 'lines' && st.text.trim().includes('\n');
@@ -443,7 +446,7 @@
       () => { const [a, b] = pick(palettes()); st.ink = a; st.ink2 = b; return 'new inks'; },
       () => { st.noBorder = !st.noBorder; return st.noBorder ? 'no border' : 'a border'; },
     ];
-    if (st.layout !== 'comp' && BF.TALL_STYLES.includes(st.style)) moves.push(() => { st.tall = st.tall ? 0 : 60; return st.tall ? 'tall letters' : 'letters as drawn'; }, () => { st.wide = st.wide ? 0 : 40; return st.wide ? 'wide letters' : 'width as drawn'; });
+    if (st.layout !== 'comp' && BF.TALL_STYLES.includes(st.style)) moves.push(() => { st.tall = st.tall ? 0 : 60; return st.tall ? 'tall letters' : 'letters as drawn'; }, () => { st.wide = st.wide ? 0 : 40; return st.wide ? 'wide letters' : 'width as drawn'; }, () => { st.stag = st.stag ? 0 : pk([1, -1]); return st.stag ? 'staggered letters' : 'letters unstaggered'; });
     if (st.layout === 'lines') moves.push(() => { st.waves = st.waves ? 0 : 1; return st.waves ? 'waves' : 'no waves'; }, () => { st.echo = !st.echo; return st.echo ? 'echo' : 'no echo'; },
       () => { st.pop = !st.pop; return st.pop ? 'vowels stand out' : 'vowels plain'; },
       () => { st.turns = st.turns ? 0 : 1; st.seed = 1 + Math.floor(Math.random() * 999); return st.turns ? 'random turns' : 'no random turns'; });
@@ -529,7 +532,7 @@
     withState(() => {
       for (let i = 0; i < n * 2 && out.length < n; i++) {
         st = Object.assign({}, base); surpriseState(R);
-        if (keep.letters) for (const k of ['style', 'tall', 'wide', 'layout', 'scale']) st[k] = base[k];
+        if (keep.letters) for (const k of ['style', 'tall', 'wide', 'stag', 'layout', 'scale']) st[k] = base[k];
         if (keep.inks) for (const k of ['ink', 'ink2', 'bink']) st[k] = base[k];
         if (keep.border) st.noBorder = base.noBorder;
         word = build();
@@ -567,7 +570,7 @@
 
   /* ---------- ideas: words to try, and things to say ---------- */
   const PHRASES = ['HELLO\nSUNSHINE', 'GOOD\nMOOD', 'SUNDAY', 'HAPPY\nDAYS', 'STAY WILD', 'OH YES', 'ECHO', 'BE KIND', 'ALL GOOD', 'THANK\nYOU', 'LOVE\nYOU', 'CHEERS', 'NO RUSH', 'SLOW\nDOWN', 'HOME\nSWEET\nHOME', 'GOOD\nLUCK', 'WELL\nDONE', 'HI THERE', 'BON\nVOYAGE', 'CIAO', 'OLÉ!', '¡HOLA!', 'CAFÉ', 'OPEN', 'FRESH', 'SOUP', 'JOY', 'YES\nPLEASE', 'HAPPY\nBIRTHDAY', 'XO', 'DREAM\nBIG', 'KEEP\nGOING', 'MERCI', 'SEE YOU\nSOON', 'make\nthings', 'good\nmorning', 'hello', 'wish you\nwere here', 'night\nowl', 'LET\'S GO!'];
-  const TRIES = ['overprint', 'doubled', 'carved', 'one accent', 'random turns', 'big first letter', 'vowels stand out', 'curves in the second ink', 'two-tone', 'navy and coral', 'black and marigold', 'green and blue', 'swap inks', 'wavy border', 'new border', 'no border', 'tall letters', 'wide letters', 'grotesque', 'bauhaus', 'lowercase', 'tilted', 'one letter', 'waves', 'echo', 'bigger', 'say "good mood"', 'remix', 'surprise me'];
+  const TRIES = ['overprint', 'doubled', 'carved', 'one accent', 'random turns', 'big first letter', 'vowels stand out', 'curves in the second ink', 'two-tone', 'navy and coral', 'black and marigold', 'green and blue', 'swap inks', 'wavy border', 'new border', 'no border', 'tall letters', 'wide letters', 'staggered', 'grotesque', 'bauhaus', 'lowercase', 'tilted', 'one letter', 'waves', 'echo', 'bigger', 'say "good mood"', 'remix', 'surprise me'];
   const some = (a, n) => { const c = a.slice(), out = []; while (out.length < n && c.length) out.push(c.splice(Math.floor(Math.random() * c.length), 1)[0]); return out; };
   function showIdeas() {
     $('mk-ideas').innerHTML = some(PHRASES, 7).map((w) => `<button type="button" data-word="${esc(w)}">${esc(w.replace(/\n/g, ' '))}</button>`).join('') + '<button type="button" class="more" data-more="words" aria-label="More words">↻</button>';
@@ -595,6 +598,7 @@
     for (const s of BF.STYLES) if (has(s.name.toLowerCase())) { st.style = s.id; said.push(s.name); }
     if (has('small letters|lower ?case')) { st.style = 'lowercase'; if (!said.includes('Lowercase')) said.push('Lowercase'); }
     if (has('tall(?:er)?(?: letters)?|stretch(?:ed)?')) { if (off('tall|stretch')) { st.tall = 0; said.push('height as drawn'); } else { const sw = !BF.TALL_STYLES.includes(st.style); if (sw) st.style = 'standard'; st.tall = has('tallest') ? 80 : 60; said.push(sw ? 'tall letters (in Standard: only Standard and Curved stretch)' : 'tall letters'); } }
+    if (has('stagger(?:ed)?|stepped|step(?:ped)? (?:left|right)')) { if (off('stagger|stepped|step')) { st.stag = 0; said.push('letters unstaggered'); } else { const sw = !BF.TALL_STYLES.includes(st.style); if (sw) st.style = 'standard'; st.stag = has('left') ? -1 : 1; said.push(sw ? 'staggered letters (in Standard: only Standard and Curved stagger)' : 'staggered letters'); } }
     if (has('wide(?:r)?(?: letters)?|broad')) { if (off('wide|broad')) { st.wide = 0; said.push('width as drawn'); } else { const sw = !BF.TALL_STYLES.includes(st.style); if (sw) st.style = 'standard'; st.wide = 40; said.push(sw ? 'wide letters (in Standard: only Standard and Curved stretch)' : 'wide letters'); } }
     if (has('bigger|poster|huge|large')) { st.scale = 2; said.push('poster size'); }
     if (has('smaller|normal size|typebook size')) { st.scale = 1; said.push('TypeBook size'); }
@@ -697,7 +701,7 @@
 
   let typing;
   $('mk-text').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => { chosen = Math.min(chosen, 5); render(true); remember(); }, 350); });
-  for (const id of ['mk-style', 'mk-scale', 'mk-tall', 'mk-wide', 'mk-ink', 'mk-ink2', 'mk-bink', 'mk-none', 'mk-layout', 'mk-lines', 'mk-echo', 'mk-waves', 'mk-turns', 'mk-joins', 'mk-over', 'mk-cap', 'mk-pop']) $(id).onchange = () => { render(true); remember(); };
+  for (const id of ['mk-style', 'mk-scale', 'mk-tall', 'mk-wide', 'mk-stag', 'mk-ink', 'mk-ink2', 'mk-bink', 'mk-none', 'mk-layout', 'mk-lines', 'mk-echo', 'mk-waves', 'mk-turns', 'mk-joins', 'mk-over', 'mk-cap', 'mk-pop']) $(id).onchange = () => { render(true); remember(); };
   $('mk-again').onclick = () => { st.seed = (st.seed || 1) + 1; render(true); remember(); };
   $('mk-surprise').onclick = () => app.toast('Idea: ' + surprise());
   $('mk-today').onclick = today;

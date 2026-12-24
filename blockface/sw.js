@@ -1,5 +1,5 @@
 /* Offline cache for the installed (home-screen) app. Bump VERSION when files change. */
-const VERSION = 'blockface-v17';
+const VERSION = 'blockface-v18';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/data.js', 'js/geometry.js', 'js/extras.js', 'js/solver.js', 'js/shapes.js', 'js/groovy.js', 'fonts/archivo.woff2', 'fonts/newsreader-italic.woff2', 'js/view3d.js', 'js/app.js', 'js/modular.js', 'js/build.js', 'js/sheet.js', 'js/make.js', 'js/flow.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));

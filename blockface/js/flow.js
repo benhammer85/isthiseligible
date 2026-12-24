@@ -153,6 +153,7 @@
     ['waves', 'Waves', (s) => !!s.waves, (on) => ({ waves: on ? 1 : 0 }), true],
     ['turns', 'Random turns', (s) => !!s.turns, (on) => ({ turns: on ? 1 : 0 }), true],
     ['echo', 'Echo', (s) => s.echo, (on) => ({ echo: on }), true],
+    ['stag', 'Staggered', (s) => !!s.stag, (on, s) => Object.assign({ stag: on ? 1 : 0 }, on && !BF.TALL_STYLES.includes(s.style) ? { style: 'standard' } : {}), true],
   ];
   function renderPick() {
     const c = mk.current(), s = mk.st;
@@ -174,7 +175,7 @@
     $('ft-ink').innerHTML = dots('ink'); $('ft-ink2').innerHTML = dots('ink2');
     const comp = s.layout === 'comp';
     $('ft-tricks').innerHTML = `<button class="ftb" data-trick="none" aria-pressed="${!TRICKS.some((t) => t[2](s))}"><i>Aa</i><span>Plain</span></button>` +
-      TRICKS.map(([id, name, on, , linesOnly]) => `<button class="ftb" data-trick="${id}" aria-pressed="${!!on(s) && !(comp && linesOnly)}"><i class="tk-${id}">${id === 'accent' ? 'O' : id === 'waves' ? '∿' : id === 'turns' ? '◜◞' : id === 'vowels' ? 'aE' : id === 'cap' ? 'Aa' : id === 'echo' ? 'A<br>A' : 'A'}</i><span>${name}</span></button>`).join('');
+      TRICKS.map(([id, name, on, , linesOnly]) => `<button class="ftb" data-trick="${id}" aria-pressed="${!!on(s) && !(comp && linesOnly)}"><i class="tk-${id}">${id === 'accent' ? 'O' : id === 'waves' ? '∿' : id === 'turns' ? '◜◞' : id === 'vowels' ? 'aE' : id === 'cap' ? 'Aa' : id === 'echo' ? 'A<br>A' : id === 'stag' ? '⟋' : 'A'}</i><span>${name}</span></button>`).join('');
     $('ft-layout').innerHTML = [['lines', 'Lines'], ['comp', 'Tilted'], ['poster', 'One letter']].map(([k, n]) => `<button data-layout="${k}" aria-pressed="${s.layout === k}">${n}</button>`).join('') +
       `<button data-scale="${s.scale > 1 ? 1 : 2}" aria-pressed="${s.scale > 1}">Poster size</button>`;
     $('ft-border').innerHTML = `<button data-border="none" aria-pressed="${!!s.noBorder}">No border</button><button data-border="new">${s.noBorder ? 'Add a border' : '↻ Another border'}</button><button data-border="wavy">Wavy border</button>` +
@@ -191,10 +192,10 @@
     else if (d.scale) mk.set({ scale: +d.scale });
     else if (d.border === 'none') mk.set({ noBorder: true });
     else if (d.border) mk.newBorder(d.border === 'wavy');
-    else if (d.trick === 'none') mk.set({ over: 0, lines: 'one', pop: false, cap: false, waves: 0, turns: 0, echo: false });
+    else if (d.trick === 'none') mk.set({ over: 0, lines: 'one', pop: false, cap: false, waves: 0, turns: 0, echo: false, stag: 0 });
     else if (d.trick) {
       const t = TRICKS.find((x) => x[0] === d.trick), on = !t[2](s);
-      const patch = t[3](on);
+      const patch = t[3](on, s);
       if (on && s.layout === 'comp') patch.layout = 'lines';
       if (on && t[4] && s.layout === 'poster') patch.layout = 'lines';
       mk.set(patch);
